@@ -271,7 +271,17 @@ async function runPlaySearch({ sock, m, msg, ctx, text, prefix, command }, resul
       } catch (audioError) {
         audioFailed = true;
         logMusic(sock, 'error', `[PLAY AUDIO] falha final jid=${m.chat}: ${String(audioError.message || '').slice(0, 100)}`);
-        await m.reply('⚠️ O card de vídeo foi enviado, mas não consegui entregar o áudio desta vez.');
+        await m.reply(
+        '⚠️ *O card de vídeo foi enviado, mas não consegui entregar o áudio.*\n\n' +
+        '🔧 *Possíveis causas:*\n' +
+        '• Servidor sem ffmpeg/yt-dlp\n' +
+        '• YouTube bloqueou o IP\n' +
+        '• APIs de download em manutenção\n\n' +
+        '💡 *Tenta:*\n' +
+        '• \`' + (prefix || '!') + 'ytd <url>\` para baixar directamente\n' +
+        '• \`' + (prefix || '!') + 'play2\` para outro resultado\n' +
+        '• Tenta novamente mais tarde'
+      );
       }
     } else {
       await enviarCardPlay(sock, m, msg, video, prefix, Q, bodyExtra, footer);
@@ -281,7 +291,36 @@ async function runPlaySearch({ sock, m, msg, ctx, text, prefix, command }, resul
     if (!e.message?.includes('rate-overlimit')) {
       console.error('[PLAY ERROR]', e.message);
       sock.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
-      m.reply('Erro ao buscar: ' + e.message);
+      
+      // Mensagem de erro inteligente
+      let errMsg = '❌ *Erro ao buscar música*\n\n';
+      
+      if (e.message?.includes('Nenhum resultado')) {
+        errMsg += '🔍 Nenhum resultado encontrado.\n';
+        errMsg += 'Tenta com outro nome ou artista.\n\n';
+        errMsg += '💡 *Dica:* Usa o nome exacto da música.';
+      } else if (e.message?.includes('Download indisponível')) {
+        errMsg += '⚠️ O download falhou em todos os motores.\n\n';
+        errMsg += '🔧 *Causas possíveis:*\n';
+        errMsg += '• Servidor sem ffmpeg/yt-dlp instalados\n';
+        errMsg += '• YouTube bloqueou o IP do servidor\n';
+        errMsg += '• APIs externas em manutenção\n\n';
+        errMsg += '💡 *Solução:* O dono do bot deve verificar:\n';
+        errMsg += '• \`apt install ffmpeg\`\n';
+        errMsg += '• \`pip3 install yt-dlp\`\n';
+        errMsg += '• \`npm install\` (dependências npm)';
+      } else if (e.message?.includes('Vídeo muito longo')) {
+        errMsg += '⏱️ ' + e.message;
+        errMsg += '\n\n💡 Escolhe uma música mais curta.';
+      } else if (e.message?.includes('não entregou') || e.message?.includes('falhou')) {
+        errMsg += '📡 Falha na entrega do áudio.\n\n';
+        errMsg += 'Tenta novamente com \`' + (prefix || '!') + 'ytd <url>\`\n';
+        errMsg += 'Ou tenta \`' + (prefix || '!') + 'play2\` para outro resultado.';
+      } else {
+        errMsg += '⚠️ ' + e.message.slice(0, 200);
+      }
+      
+      m.reply(errMsg);
     }
   }
 }
