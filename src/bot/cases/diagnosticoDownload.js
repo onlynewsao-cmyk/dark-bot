@@ -13,10 +13,10 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs');
 
-module.exports = function (registerCase, _prefix, _sock, _ctx) {
+module.exports = function (registerCase) {
 
   // ═══ !diagnostico ═══
-  registerCase('diagnostico', 'Diagnóstico de motores de download', ['diagdownload', 'testdownload', 'diagdl', 'testdl'], async (a) => {
+  registerCase(['diagnostico', 'diagdownload', 'testdownload', 'diagdl', 'testdl'], async (a) => {
     if (!a.isOwner) return a.reply('❌ Apenas o dono pode usar este comando.');
     
     a.react('🔍');
@@ -179,7 +179,7 @@ module.exports = function (registerCase, _prefix, _sock, _ctx) {
   });
 
   // ═══ !testplay ═══
-  registerCase('testplay', 'Teste rápido de download completo', ['testdl', 'testdownload2'], async (a) => {
+  registerCase(['testplay', 'testdl2', 'testdownload2'], async (a) => {
     if (!a.isOwner) return a.reply('❌ Apenas o dono pode usar este comando.');
     
     const query = (a.text || '').trim() || 'Never Gonna Give You Up';
