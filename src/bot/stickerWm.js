@@ -545,8 +545,27 @@ async function apply(opts = {}) {
   const channelName = opts.channelName !== undefined ? String(opts.channelName || '').trim() : (pack.channelName || '');
   const slogan = opts.slogan !== undefined ? String(opts.slogan || '').trim() : (pack.slogan || '');
   const searchMeta = search ? composeSearchPack(search, { ...pack, brand, channelName }) : null;
-  const packName = opts.packName || searchMeta?.packName || pack.packName || DEFAULT_BRAND;
-  const authorName = brand;
+  
+  // v13.23: Integrar perfil personalizado de stickers
+  let profilePackName = null;
+  let profileAuthorName = null;
+  if (jid && jid.endsWith('@g.us')) {
+    try {
+      const stickerProfile = require('./stickerProfile');
+      const profile = await stickerProfile.getStickerProfile(jid);
+      if (profile) {
+        const stickerMaker = require('./stickerMaker');
+        const metadata = await stickerMaker.getStickerMetadata(jid);
+        profilePackName = metadata.pack;
+        profileAuthorName = metadata.author;
+      }
+    } catch (err) {
+      console.error('[StickerWm] Erro ao obter perfil personalizado:', err.message);
+    }
+  }
+  
+  const packName = opts.packName || profilePackName || searchMeta?.packName || pack.packName || DEFAULT_BRAND;
+  const authorName = profileAuthorName || brand;
   // Um comando que importa um pack pode fornecer uma origem HTTPS própria
   // (por exemplo, Sticker.ly). Mantemos essa origem no EXIF para que o
   // cliente tenha um destino real para «Ver pacote», sem trocar a marca ou o

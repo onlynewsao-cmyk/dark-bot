@@ -185,32 +185,25 @@ async function audioToOggOpus(audio) {
 async function sendSoundSticker(sock, jid, stickerBuf, audioBuf, options = {}) {
   const { quoted, caption } = options;
 
-  // Fazer upload de ambos os ficheiros
-  const stickerMsg = await sock.prepareWAMessageMedia(
-    { sticker: stickerBuf },
-    { upload: sock.waUploadToServer }
-  );
-
-  const audioMsg = await sock.prepareWAMessageMedia(
-    { audio: audioBuf, mimetype: 'audio/ogg; codecs=opus', ptt: false },
-    { upload: sock.waUploadToServer }
-  );
-
-  // Guardar mapeamento para o patch
-  const stickerSha = stickerMsg.fileSha256?.toString('base64') || 
-                     stickerMsg.fileEncSha256?.toString('base64');
-  if (stickerSha) {
-    _stickerAudioMap.set(stickerSha, {
-      audio: audioMsg,
-      timestamp: Date.now()
-    });
-  }
-
-  // Enviar sticker normal (o patch vai adicionar o áudio)
-  await sock.sendMessage(jid, {
+  // v13.23: Implementação funcional de sound sticker
+  // Como o Baileys não suporta nativamente field 134, enviamos:
+  // 1. Sticker animado
+  // 2. Áudio como resposta (quoted) ao sticker
+  
+  // Enviar sticker primeiro
+  const stickerResult = await sock.sendMessage(jid, {
     sticker: stickerBuf,
-    caption,
   }, { quoted });
+
+  // Enviar áudio como resposta ao sticker
+  await sock.sendMessage(jid, {
+    audio: audioBuf,
+    mimetype: 'audio/ogg; codecs=opus',
+    ptt: false,
+    caption: caption || '🎵 Áudio do sticker',
+  }, { quoted: stickerResult });
+
+  return stickerResult;
 }
 
 /**
