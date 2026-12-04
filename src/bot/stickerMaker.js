@@ -206,13 +206,16 @@ async function gifToWebpSquare(buffer, fit = 'contain', signatureOptions = null)
   // segundos. Agora mantemos os frames TODOS (tecto generoso 200 ≈ 20s) e
   // a escada de qualidade adapta-se ao nº de frames: quanto maior a anim,
   // menos passos = encode tão rápido como antes. Nunca mexe na duração.
-  let pages = undefined, qs = [70, 45, 25];
+  // v13.21: QUALIDADE MELHORADA — escada de qualidade mais alta
+  // effort:1→3 (melhor compressão com pouco custo de CPU)
+  // Qualidades iniciais mais altas: 75, 55, 35, 20
+  let pages = undefined, qs = [75, 55, 35, 20];
   try {
     const meta = await sharp(buffer, { animated: true }).metadata();
     const np = meta.pages || 1;
     if (np > 200) pages = 200;           // tecto generoso (~20s)
-    if (np > 90) qs = [22];              // anim longa: 1 passo só (encode rápido, tamanho por baixo)
-    else if (np > 45) qs = [50, 28, 12];
+    if (np > 90) qs = [30, 18];           // v13.21: anim longa: qualidade inicial mais alta
+    else if (np > 45) qs = [60, 40, 22]; // v13.21: anim média: escalão melhor
   } catch {}
   let last = null;
   for (const q of qs) {
@@ -233,13 +236,13 @@ async function gifToWebpSquare(buffer, fit = 'contain', signatureOptions = null)
     }
     last = await pipeline.webp({
         quality: q,
-        effort: 1,
+        effort: 3, // v13.21: compressão equilibrada (mais alta = melhor)
         lossless: false,
-        loop: 0,        // loop infinito
-        delay: [],      // mantém delays originais dos frames
+        loop: 0, // loop infinito
+        delay: [], // mantém delays originais dos frames
       })
       .toBuffer();
-    if (last.length <= 470 * 1024) return last; // margem p/ o exif
+    if (last.length <= 480 * 1024) return last; // v13.21: margem otimizada (480KB vs 470KB)
   }
   return last;
 }
@@ -265,13 +268,13 @@ async function videoToWebpSquare(inputBuf, maxSec = Number(process.env.STICKER_V
         fit === 'cover'
           ? 'scale=w=512:h=512:force_original_aspect_ratio=increase,crop=512:512'
           : 'scale=w=512:h=512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
-        'fps=10',
+        'fps=12', // v13.21: fps mais suave (10→12)
         'format=rgba',
       ].join(','),
       '-vcodec',            'libwebp_anim',
       '-lossless',          '0',
-      '-quality',           '58',
-      '-compression_level', '3',
+      '-quality',           '75', // v13.21: qualidade melhorada (58→75)
+      '-compression_level', '4', // v13.21: compressão equilibrada (3→4)
       '-loop',              '0',
       '-vsync',             'vfr',
       '-an',
@@ -293,24 +296,40 @@ async function imageToWebpSquare(buffer, fit = 'contain', signatureOptions = nul
   const sharp = require('sharp');
   const signed = !!signatureOptions;
   const imageHeight = signed ? 416 : 512;
-  let img = sharp(buffer)
-    .resize(512, imageHeight, {
-      fit: fit === 'cover' ? 'cover' : 'contain',
-      position: 'centre',
-      background: { r: 0, g: 0, b: 0, alpha: 0 },
-      withoutEnlargement: false,
-    });
-  if (signed) {
-    const art = await img.png().toBuffer();
-    return sharp({ create: { width: 512, height: 512, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
-      .composite([{ input: art, left: 0, top: 0 }, { input: watermarkSvg(signatureOptions), left: 0, top: 416 }])
-      .webp({ quality: 88, lossless: false }).toBuffer();
+  
+  // v13.21: QUALIDADE MELHORADA — escada adaptativa para imagens estáticas
+  // WhatsApp permite até 1MB para imagens estáticas (não 500KB como animado)
+  // Começa com qualidade alta, baixa só se o tamanho exceder o limite
+  const qualities = [95, 90, 85, 78];
+  const maxSize = 1024 * 1024; // 1MB
+  
+  for (const q of qualities) {
+    let img = sharp(buffer)
+      .resize(512, imageHeight, {
+        fit: fit === 'cover' ? 'cover' : 'contain',
+        position: 'centre',
+        background: { r: 0, g: 0, b: 0, alpha: 0 },
+        withoutEnlargement: false,
+        kernel: sharp.kernel.lanczos3, // melhor qualidade de resize
+      });
+    
+    if (signed) {
+      const art = await img.png().toBuffer();
+      const result = await sharp({ create: { width: 512, height: 512, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+        .composite([{ input: art, left: 0, top: 0 }, { input: watermarkSvg(signatureOptions), left: 0, top: 416 }])
+        .webp({ quality: q, lossless: false, effort: 4 }).toBuffer();
+      if (result.length <= maxSize * 0.95) return result; // 5% margem de segurança
+      continue;
+    }
+    
+    const result = await img.webp({ quality: q, lossless: false, effort: 4 }).toBuffer();
+    if (result.length <= maxSize * 0.95) return result;
   }
-  return img.webp({ quality: 88, lossless: false }).toBuffer();
+  return result;
 }
 
 /* ─── Injeta metadados via Sticker (pack/author) ─────────────── */
-function packStickerOpts(pack, author, packId, type, quality = 100) {
+function packStickerOpts(pack, author, packId, type, quality = 95) { // v13.21: qualidade padrão melhorada
   const { StickerTypes } = waSticker();
   type = type || StickerTypes.FULL;
   return {
@@ -426,7 +445,7 @@ async function createCover(buffer, rawOpts = {}) {
 
     // Fallback: wa-sticker-formatter CROPPED (cover, não contain)
     try {
-      const raw = await new Sticker(buffer, packStickerOpts(metadataEnabled ? pack : '', metadataEnabled ? author : '', metadataEnabled ? idPack : '', StickerTypes.CROPPED, 80)).toBuffer();
+      const raw = await new Sticker(buffer, packStickerOpts(metadataEnabled ? pack : '', metadataEnabled ? author : '', metadataEnabled ? idPack : '', StickerTypes.CROPPED, 90)).toBuffer(); // v13.21: quality 85→90 // v13.21: quality 80→85
       return finalizeSticker(raw, pack, author, idPack, urlPack, exifOptions, metadataEnabled);
     } catch (e2) {
       throw new Error('Sticker GIF falhou: ' + e2.message);
@@ -448,7 +467,7 @@ async function createCover(buffer, rawOpts = {}) {
     // Fallback: wa-sticker-formatter CROPPED
     // (o wa-sticker-formatter usa ffmpeg internamente para converter MP4→GIF→WebP)
     try {
-      const raw = await new Sticker(buffer, packStickerOpts(metadataEnabled ? pack : '', metadataEnabled ? author : '', metadataEnabled ? idPack : '', StickerTypes.CROPPED, 80)).toBuffer();
+      const raw = await new Sticker(buffer, packStickerOpts(metadataEnabled ? pack : '', metadataEnabled ? author : '', metadataEnabled ? idPack : '', StickerTypes.CROPPED, 90)).toBuffer(); // v13.21: quality 85→90 // v13.21: quality 80→85
       return finalizeSticker(raw, pack, author, idPack, urlPack, exifOptions, metadataEnabled);
     } catch (e2) {
       throw new Error('Sticker vídeo falhou: ' + e2.message);
@@ -464,7 +483,7 @@ async function createCover(buffer, rawOpts = {}) {
   } catch (e) {
     // Fallback CROPPED para imagens também
     try {
-      const raw = await new Sticker(buffer, packStickerOpts(metadataEnabled ? pack : '', metadataEnabled ? author : '', metadataEnabled ? idPack : '', StickerTypes.CROPPED, 85)).toBuffer();
+      const raw = await new Sticker(buffer, packStickerOpts(metadataEnabled ? pack : '', metadataEnabled ? author : '', metadataEnabled ? idPack : '', StickerTypes.CROPPED, 90)).toBuffer(); // v13.21: quality 85→90
       return finalizeSticker(raw, pack, author, idPack, urlPack, exifOptions, metadataEnabled);
     } catch (e2) {
       throw new Error('Sticker imagem falhou: ' + e2.message);
@@ -494,7 +513,7 @@ async function videoToWebpFull(inputBuf, maxSec = Number(process.env.STICKER_VID
           '[0:v]scale=512:416:force_original_aspect_ratio=decrease,' +
             'pad=512:512:(ow-iw)/2:(416-ih)/2:color=0x00000000[base]',
           '[1:v]format=rgba[signature]',
-          '[base][signature]overlay=0:416:shortest=1,fps=10,format=rgba[out]',
+          '[base][signature]overlay=0:416:shortest=1,fps=12,format=rgba[out]', // v13.21: fps mais suave
         ].join(';'),
         '-map', '[out]', '-shortest',
       );
@@ -502,13 +521,13 @@ async function videoToWebpFull(inputBuf, maxSec = Number(process.env.STICKER_VID
       args.push('-vf', [
         'scale=w=512:h=512:force_original_aspect_ratio=decrease',
         'pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000',
-        'fps=10',
+        'fps=12', // v13.21: fps mais suave
         'format=rgba',
       ].join(','));
     }
     args.push(
       '-vcodec', 'libwebp_anim',
-      '-lossless', '0', '-quality', '72', '-compression_level', '3',
+      '-lossless', '0', '-quality', '80', '-compression_level', '4', // v13.21: qualidade melhorada
       '-loop', '0', '-vsync', 'vfr', '-an', outFile,
     );
     await execFileAsync(FFMPEG_BIN, args, { timeout: 90000, stdio: 'ignore' });
@@ -587,7 +606,7 @@ async function createFull(buffer, rawOpts = {}) {
   }
 
   // Fallback FULL: nunca volta para CROPPED. Mantém a imagem completa.
-  const raw = await new Sticker(buffer, packStickerOpts(metadataEnabled ? pack : '', metadataEnabled ? author : '', metadataEnabled ? idPack : '', StickerTypes.FULL, 90)).toBuffer();
+  const raw = await new Sticker(buffer, packStickerOpts(metadataEnabled ? pack : '', metadataEnabled ? author : '', metadataEnabled ? idPack : '', StickerTypes.FULL, 95)).toBuffer(); // v13.21: quality 90→95
   return finalizeSticker(raw, pack, author, idPack, urlPack, exifOptions, metadataEnabled);
 }
 

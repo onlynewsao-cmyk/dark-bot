@@ -208,7 +208,7 @@ module.exports = function registerStickers2(registerCase) {
         <rect y="412" width="512" height="100" fill="rgba(0,0,0,0.6)"/>
         <text x="256" y="472" font-family="Arial" font-size="32" fill="white" text-anchor="middle">${safeText}</text>
       </svg>`);
-      const composited = await sharp(base).composite([{ input: svg, left: 0, top: 0 }]).webp({ quality: 80 }).toBuffer();
+      const composited = await sharp(base).composite([{ input: svg, left: 0, top: 0 }]).webp({ quality: 90, effort: 4 }) // v13.21: qualidade melhorada.toBuffer();
       const stk = await stickerMaker.create(composited, {
         botName: config.bot.name, ownerName: config.owner.name,
         userName: ctx.pushName, groupName: ctx.groupName || 'PV', isVideo: false,
@@ -260,7 +260,7 @@ module.exports = function registerStickers2(registerCase) {
     sock.sendMessage(ctx.remoteJid, { react: { text: '⏳', key: msg.key } });
     try {
       const sharp = require('sharp');
-      const webpBuf = await sharp(buf).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 80 }).toBuffer();
+      const webpBuf = await sharp(buf).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 90, effort: 4 }) // v13.21: qualidade melhorada.toBuffer();
       // Enviar como PTV (video message com gifPlayback)
       await sock.sendMessage(ctx.remoteJid, {
         video: webpBuf, mimetype: 'video/mp4', gifPlayback: true,
@@ -284,7 +284,7 @@ module.exports = function registerStickers2(registerCase) {
         .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
         .negate() // inverter cores
         .modulate({ brightness: 1.2, saturation: 1.5 })
-        .webp({ quality: 80 })
+        .webp({ quality: 90, effort: 4 }) // v13.21: qualidade melhorada
         .toBuffer();
       const stk = await stickerMaker.create(processed, {
         botName: config.bot.name, ownerName: config.owner.name,
