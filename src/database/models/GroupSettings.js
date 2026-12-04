@@ -267,6 +267,19 @@ const GroupSettingsSchema = new mongoose.Schema({
   autorepo:        { type: Boolean, default: false }, // repor regras/aviso periódico
   captchaPending:  { type: Map, of: String, default: undefined }, // runtime-ish (opcional)
 
+  // v13.22: Perfil personalizado para metadados de stickers
+  stickerProfile: {
+    authorName:      { type: String, default: '' },
+    authorTitle:     { type: String, default: '' }, // dono, lord, rei, imperador, custom
+    authorTitleCustom: { type: String, default: '' }, // título personalizado
+    authorFont:      { type: String, default: 'normal' }, // fonte do autor
+    packName:        { type: String, default: '' },
+    packFont:        { type: String, default: 'normal' }, // fonte do pack
+    displayFormat:   { type: String, default: 'title_name' }, // formato de exibição
+    showBotName:     { type: Boolean, default: true },
+    botFont:         { type: String, default: 'bold' }
+  },
+
   horariosExecuted: {                                   // último dia executado (evita repetir)
     abertura:   { type: String, default: '' },
     fechamento: { type: String, default: '' },
