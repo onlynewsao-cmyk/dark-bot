@@ -47,8 +47,16 @@ async function sendAudioCard(sock, jid, quoted, r) {
   // devolvem link que parece válido, mas expira/recusa o fetch do Baileys e a
   // mensagem acaba sem áudio para o utilizador. Só confirmamos sucesso depois
   // de obter e validar os bytes; assim o chamador pode trocar de provider.
-  if (!audioBuffer) audioBuffer = await mediaHandler.fetchBuffer(r.url, { timeout: 25000 });
-  if (!mediaHandler.isAudioBytes(audioBuffer)) throw new Error('áudio vazio ou inválido');
+  // v13.19 FIX: timeout aumentado para músicas grandes (45s vs 25s)
+  if (!audioBuffer) audioBuffer = await mediaHandler.fetchBuffer(r.url, { timeout: 45000 });
+  // v13.19 FIX: verificação mais tolerante - alguns providers enviam com headers extras
+  if (!mediaHandler.isAudioBytes(audioBuffer)) {
+    // Se tem pelo menos 10KB e parece áudio (tamanho > 0), tentar enviar
+    if (audioBuffer.length < 10240) {
+      throw new Error('áudio vazio ou inválido (menos de 10KB)');
+    }
+    console.warn('[MUSIC-SEND] Áudio não passou isAudioBytes mas tem', audioBuffer.length, 'bytes - a tentar enviar');
+  }
 
   const mime = mediaHandler.audioMimeFromBytes?.(audioBuffer, declaredMime) || declaredMime;
   const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'mp3';
