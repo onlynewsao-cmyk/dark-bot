@@ -41,7 +41,7 @@ module.exports = function registerSoundStickerCases(registerCase) {
         await reply('⏳ A converter vídeo para sound sticker...');
 
         const videoMsg = msg.message?.videoMessage || quoted.videoMessage;
-        const videoBuffer = await mediaHandler.downloadMedia(msg);
+        const videoBuffer = await mediaHandler.downloadFromMessage(msg);
 
         if (!videoBuffer || videoBuffer.length < 1000) {
           throw new Error('Não consegui baixar o vídeo');

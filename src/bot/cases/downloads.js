@@ -201,8 +201,10 @@ async function enviarAudioResultado(sock, jid, msg, video, quality) {
   // tentamos um segundo motor e só então declaramos falha.
   let primaryError;
   try {
+    logMusic(sock, 'info', `[PLAY AUDIO] a tentar SystemZone API para ${mediaUrl.slice(0, 50)}...`);
     const result = await systemZeroPlay.ytAudio(mediaUrl, quality);
     if (!result || (!result.buffer && !result.url)) throw new Error('provider não devolveu áudio');
+    logMusic(sock, 'info', `[PLAY AUDIO] SystemZone OK - source=${result.source || 'desconhecida'} bytes=${result.buffer ? result.buffer.length : 'URL-only'}`);
     await sendAudioCard(sock, jid, msg, {
       ...result,
       title: result.title || video.title || 'Áudio',
@@ -217,8 +219,10 @@ async function enviarAudioResultado(sock, jid, msg, video, quality) {
   }
 
   try {
+    logMusic(sock, 'info', `[PLAY AUDIO] a tentar motor local (ytdl) para ${mediaUrl.slice(0, 50)}...`);
     const fallback = await ytdl.getAudio(mediaUrl, quality);
     if (!fallback?.buffer) throw new Error('motor local não devolveu buffer');
+    logMusic(sock, 'info', `[PLAY AUDIO] ytdl OK - source=${fallback.source || 'desconhecida'} bytes=${fallback.buffer.length}`);
     await sendAudioCard(sock, jid, msg, {
       ...fallback,
       title: fallback.title || video.title || 'Áudio',

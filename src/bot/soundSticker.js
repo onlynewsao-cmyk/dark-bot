@@ -45,77 +45,84 @@ async function videoToSoundSticker(video, options = {}) {
     audioBitrate = '64k',
   } = options;
 
+  // v13.24: usar stickerMaker para criar o sticker animado (mais fiável)
+  // e ffmpeg só para extrair o áudio
+  const stickerMaker = require('./stickerMaker');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sound-sticker-'));
   const videoPath = path.join(tmp, 'input.mp4');
-  const stickerPath = path.join(tmp, 'sticker.webp');
   const audioPath = path.join(tmp, 'audio.ogg');
-
+  
+  // Verificar ffmpeg disponível
+  let ffmpegBin = null;
+  try {
+    const { spawnSync } = require('child_process');
+    for (const bin of ['ffmpeg', '/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
+      try {
+        const r = spawnSync(bin, ['-version'], { timeout: 3000, stdio: 'pipe' });
+        if (r.status === 0) { ffmpegBin = bin; break; }
+      } catch {}
+    }
+    if (!ffmpegBin) {
+      try { const st = require('ffmpeg-static'); if (st && fs.existsSync(st)) ffmpegBin = st; } catch {}
+    }
+  } catch {}
+  
   try {
     // Guardar vídeo em disco
     if (Buffer.isBuffer(video)) {
       fs.writeFileSync(videoPath, video);
     } else if (typeof video === 'string' && fs.existsSync(video)) {
-      // Já é um caminho
       fs.copyFileSync(video, videoPath);
     } else {
       throw new Error('Vídeo inválido');
     }
 
-    // 1. Extrair áudio (Ogg/Opus)
-    await execFileAsync('ffmpeg', [
-      '-y', '-i', videoPath,
-      '-t', String(maxDuration),
-      '-vn',                          // sem vídeo
-      '-map', '0:a:0',                // só primeira stream de áudio
-      '-c:a', 'libopus',              // codec Opus
-      '-b:a', audioBitrate,
-      '-ar', '48000',                 // sample rate
-      '-ac', '2',                     // stereo
-      audioPath
-    ], { timeout: 60000 });
-
-    // 2. Criar sticker animado (WebP)
-    // Estratégia: extrair frames do vídeo e criar WebP animado
-    await execFileAsync('ffmpeg', [
-      '-y', '-i', videoPath,
-      '-t', String(maxDuration),
-      '-vf', `scale=${stickerSize}:${stickerSize}:force_original_aspect_ratio=decrease,pad=${stickerSize}:${stickerSize}:(ow-iw)/2:(oh-ih)/2`,
-      '-loop', '0',                   // loop infinito
-      '-fps_mode', 'vfr',
-      '-pix_fmt', 'yuv420p',
-      '-c:v', 'libwebp_anim',
-      '-quality', '80',
-      '-compression_level', '6',
-      stickerPath
-    ], { timeout: 60000 });
-
-    // Verificar ficheiros
-    if (!fs.existsSync(stickerPath) || !fs.existsSync(audioPath)) {
-      throw new Error('FFmpeg não gerou os ficheiros');
+    // 1. Criar sticker animado via stickerMaker (usa sharp ou ffmpeg interno)
+    const stickerBuf = await stickerMaker.create(video, {
+      isVideo: true,
+      fit: 'contain',
+    });
+    if (!stickerBuf || stickerBuf.length < 200) {
+      throw new Error('StickerMaker não gerou sticker válido');
     }
-
-    const stickerBuf = fs.readFileSync(stickerPath);
-    const audioBuf = fs.readFileSync(audioPath);
-
-    // Verificar tamanho do sticker (<500KB)
     if (stickerBuf.length > 500 * 1024) {
       throw new Error(`Sticker muito grande: ${(stickerBuf.length / 1024).toFixed(0)}KB > 500KB`);
     }
 
-    // Verificar tamanho do áudio (<1MB)
-    if (audioBuf.length > 1000000) {
-      throw new Error(`Áudio muito grande: ${(audioBuf.length / 1024).toFixed(0)}KB > 1000KB`);
+    // 2. Extrair áudio (Ogg/Opus) - só se ffmpeg disponível
+    let audioBuf = null;
+    let duration = 0;
+    
+    if (ffmpegBin) {
+      try {
+        await execFileAsync(ffmpegBin, [
+          '-y', '-i', videoPath,
+          '-t', String(maxDuration),
+          '-vn', '-map', '0:a:0',
+          '-c:a', 'libopus',
+          '-b:a', audioBitrate,
+          '-ar', '48000', '-ac', '2',
+          audioPath
+        ], { timeout: 60000 });
+        
+        if (fs.existsSync(audioPath)) {
+          audioBuf = fs.readFileSync(audioPath);
+          if (audioBuf.length > 1000000) {
+            throw new Error(`Áudio muito grande: ${(audioBuf.length / 1024).toFixed(0)}KB`);
+          }
+          duration = await getAudioDuration(audioPath);
+        }
+      } catch (e) {
+        console.warn('[SoundSticker] Falha ao extrair áudio:', e.message);
+      }
     }
-
-    // Obter duração do áudio
-    const duration = await getAudioDuration(audioPath);
 
     return {
       sticker: stickerBuf,
       audio: audioBuf,
       duration,
       stickerSize: stickerBuf.length,
-      audioSize: audioBuf.length,
+      audioSize: audioBuf ? audioBuf.length : 0,
     };
 
   } finally {
@@ -157,7 +164,7 @@ async function audioToOggOpus(audio) {
       fs.copyFileSync(audio, inputPath);
     }
 
-    await execFileAsync('ffmpeg', [
+    await execFileAsync(ffmpegBin, [
       '-y', '-i', inputPath,
       '-vn',
       '-map', '0:a:0',
@@ -185,23 +192,21 @@ async function audioToOggOpus(audio) {
 async function sendSoundSticker(sock, jid, stickerBuf, audioBuf, options = {}) {
   const { quoted, caption } = options;
 
-  // v13.23: Implementação funcional de sound sticker
-  // Como o Baileys não suporta nativamente field 134, enviamos:
-  // 1. Sticker animado
-  // 2. Áudio como resposta (quoted) ao sticker
-  
-  // Enviar sticker primeiro
+  // v13.24: Implementação funcional de sound sticker
+  // 1. Enviar sticker animado
   const stickerResult = await sock.sendMessage(jid, {
     sticker: stickerBuf,
   }, { quoted });
 
-  // Enviar áudio como resposta ao sticker
-  await sock.sendMessage(jid, {
-    audio: audioBuf,
-    mimetype: 'audio/ogg; codecs=opus',
-    ptt: false,
-    caption: caption || '🎵 Áudio do sticker',
-  }, { quoted: stickerResult });
+  // 2. Enviar áudio como resposta ao sticker (se disponível)
+  if (audioBuf && audioBuf.length > 1000) {
+    await sock.sendMessage(jid, {
+      audio: audioBuf,
+      mimetype: 'audio/ogg; codecs=opus',
+      ptt: false,
+      caption: caption || '🎵 Áudio do sticker',
+    }, { quoted: stickerResult });
+  }
 
   return stickerResult;
 }
