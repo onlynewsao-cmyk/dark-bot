@@ -58,91 +58,75 @@ async function sendAudioCard(sock, jid, quoted, r) {
     console.warn('[MUSIC-SEND] Áudio não passou isAudioBytes mas tem', audioBuffer.length, 'bytes - a tentar enviar');
   }
 
-  const mime = mediaHandler.audioMimeFromBytes?.(audioBuffer, declaredMime) || declaredMime;
-  console.log(`[MUSIC-SEND] mime detectado: ${mime}`);
+  let mime = mediaHandler.audioMimeFromBytes?.(audioBuffer, declaredMime) || declaredMime;
 
-  // v13.26 FIX: WhatsApp NAO suporta WebM/Opus/OGG para reproducao inline.
-  // Converter para MP3. Se falhar, enviar como documento.
+  // v13.26 FIX: converter WebM/Opus/OGG para MP3 (WhatsApp não suporta inline)
   let finalBuffer = audioBuffer;
-  let finalMime = mime;
-  let forceDocument = false;
-  
-  const needsConversion = mime.includes('webm') || mime.includes('ogg') || mime.includes('opus');
-  
-  if (needsConversion) {
-    console.log(`[MUSIC-SEND] formato ${mime} requer conversao -> MP3`);
+  if (mime.includes('webm') || mime.includes('ogg') || mime.includes('opus')) {
     try {
-      const ytdl = require('../ytdl');
-      const mp3 = await ytdl.toMp3(audioBuffer, '128k');
-      if (mp3 && mp3.length > 10000) {
-        finalBuffer = mp3;
-        finalMime = 'audio/mpeg';
-        console.log(`[MUSIC-SEND] convertido -> MP3 ${mp3.length} bytes`);
-      } else {
-        console.warn('[MUSIC-SEND] conversao retornou buffer pequeno, enviar como documento');
-        forceDocument = true;
+      const { execFile } = require('child_process');
+      const fs = require('fs');
+      const path = require('path');
+      const os = require('os');
+      
+      let ffmpeg = null;
+      for (const p of ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
+        if (fs.existsSync(p)) { ffmpeg = p; break; }
       }
-    } catch (convErr) {
-      console.error('[MUSIC-SEND] conversao falhou:', convErr.message?.slice(0, 120));
-      forceDocument = true;
+      if (!ffmpeg) {
+        try { ffmpeg = require('ffmpeg-static'); } catch {}
+      }
+      
+      if (ffmpeg) {
+        const tmpIn = path.join(os.tmpdir(), `audio-in-${Date.now()}.bin`);
+        const tmpOut = path.join(os.tmpdir(), `audio-out-${Date.now()}.mp3`);
+        fs.writeFileSync(tmpIn, audioBuffer);
+        
+        await new Promise((resolve, reject) => {
+          execFile(ffmpeg, ['-i', tmpIn, '-vn', '-ab', '128k', '-y', tmpOut], { timeout: 30000 }, (err) => {
+            if (err) reject(err); else resolve();
+          });
+        });
+        
+        if (fs.existsSync(tmpOut)) {
+          finalBuffer = fs.readFileSync(tmpOut);
+          mime = 'audio/mpeg';
+          console.log(`[MUSIC-SEND] convertido ${audioBuffer.length} → ${finalBuffer.length} bytes`);
+        }
+        try { fs.unlinkSync(tmpIn); } catch {}
+        try { fs.unlinkSync(tmpOut); } catch {}
+      }
+    } catch (e) {
+      console.warn('[MUSIC-SEND] conversão falhou:', e.message?.slice(0, 80));
     }
   }
 
-  // Extensao baseada no MIME FINAL
-  const ext = finalMime.includes('mp4') ? 'm4a' : 'mp3';
-  const safeTitle = title.replace(/[/\\?%*:|"<>]/g, '-').slice(0, 60);
-  const fileName = `${safeTitle}.${ext}`;
-
-  const details = `${fileName} | ${(finalBuffer.length / 1024).toFixed(0)} KB | ${finalMime} | source=${r.source || 'unknown'}`;
-  logMusic(sock, 'info', `[MUSIC-SEND] pronto: ${details}`);
-
-  const trySendAsAudio = async () => {
-    return sock.sendMessage(jid, {
-      audio: finalBuffer,
-      mimetype: finalMime,
-      fileName,
-      ptt: false,
-    }, { quoted });
-  };
-
-  const trySendAsDocument = async (mimetype) => {
-    return sock.sendMessage(jid, {
-      document: finalBuffer,
-      mimetype: mimetype || finalMime,
-      fileName,
-      caption: `🎵 ${title}`,
-    }, { quoted });
-  };
+  const ext = mime.includes('mp4') ? 'm4a' : 'mp3';
+  const fileName = `${title.replace(/[/\\?%*:|"<>]/g, '-').slice(0, 60)}.${ext}`;
+  const details = `jid=${jid} bytes=${audioBuffer.length} mime=${mime} source=${r.source || r.quality || 'desconhecida'}`;
+  logMusic(sock, 'info', `[MUSIC-SEND] pronto ${details}`);
 
   try {
-    if (forceDocument) {
-      console.log('[MUSIC-SEND] a enviar como documento (conversao falhou)');
-      const result = await trySendAsDocument('audio/mpeg');
-      logMusic(sock, 'success', `[MUSIC-SEND] entregue como documento: ${details}`);
-      return result;
-    }
-
-    const result = await trySendAsAudio();
-    logMusic(sock, 'success', `[MUSIC-SEND] audio inline entregue: ${details}`);
+    const result = await sock.sendMessage(jid, { audio: finalBuffer, mimetype: mime, fileName, ptt: false }, { quoted });
+    logMusic(sock, 'success', `[MUSIC-SEND] entregue como áudio ${details}`);
     return result;
-  } catch (audioErr) {
-    console.warn(`[MUSIC-SEND] audio inline falhou: ${audioErr.message?.slice(0, 100)}`);
-
+  } catch (audioSendError) {
+    // O upload de áudio é recusado ocasionalmente por clientes/servidores que
+    // aceitam o mesmo byte como ficheiro. Entregar como documento é preferível
+    // a mostrar sucesso no card sem nenhuma música chegar ao utilizador.
+    logMusic(sock, 'warn', `[MUSIC-SEND] áudio recusado; fallback documento jid=${jid} erro=${String(audioSendError.message || '').slice(0, 90)}`);
     try {
-      const result = await trySendAsDocument();
-      logMusic(sock, 'success', `[MUSIC-SEND] entregue como documento: ${details}`);
+      const result = await sock.sendMessage(jid, {
+        document: finalBuffer,
+        mimetype: mime,
+        fileName,
+        caption: `🎵 ${title}\n📎 Enviado como ficheiro para garantir a entrega.`,
+      }, { quoted });
+      logMusic(sock, 'success', `[MUSIC-SEND] entregue como documento ${details}`);
       return result;
-    } catch (docErr) {
-      console.warn(`[MUSIC-SEND] documento falhou: ${docErr.message?.slice(0, 80)}`);
-
-      try {
-        const result = await trySendAsDocument('application/octet-stream');
-        logMusic(sock, 'success', `[MUSIC-SEND] entregue como octet-stream: ${details}`);
-        return result;
-      } catch (octErr) {
-        console.error(`[MUSIC-SEND] octet-stream falhou: ${octErr.message?.slice(0, 80)}`);
-        throw new Error('não foi possível entregar a mídia');
-      }
+    } catch (documentSendError) {
+      logMusic(sock, 'error', `[MUSIC-SEND] documento também falhou jid=${jid} erro=${String(documentSendError.message || '').slice(0, 90)}`);
+      throw documentSendError;
     }
   }
 }
@@ -253,19 +237,45 @@ async function enviarAudioResultado(sock, jid, msg, video, quality) {
   const mediaUrl = String(video.youtube_url || video.url || '').trim();
   if (!mediaUrl) throw new Error('resultado sem URL de áudio');
 
-  // Motor local: devolve buffer real (sem URLs expiradas)
-  logMusic(sock, 'info', `[PLAY AUDIO] ytdl local para ${mediaUrl.slice(0, 50)}...`);
-  const result = await ytdl.getAudio(mediaUrl, quality);
-  if (!result?.buffer) throw new Error('motor local não devolveu buffer');
-  logMusic(sock, 'info', `[PLAY AUDIO] OK source=${result.source} bytes=${result.buffer.length}`);
+  // A API de busca pode devolver uma URL de download expirada. Antes este
+  // erro terminava o !play, mesmo com o motor local/Piped ainda disponível.
+  // A entrega faz parte do provider: se não conseguimos enviar os bytes,
+  // tentamos um segundo motor e só então declaramos falha.
+  let primaryError;
+  try {
+    logMusic(sock, 'info', `[PLAY AUDIO] a tentar SystemZone API para ${mediaUrl.slice(0, 50)}...`);
+    const result = await systemZeroPlay.ytAudio(mediaUrl, quality);
+    if (!result || (!result.buffer && !result.url)) throw new Error('provider não devolveu áudio');
+    logMusic(sock, 'info', `[PLAY AUDIO] SystemZone OK - source=${result.source || 'desconhecida'} bytes=${result.buffer ? result.buffer.length : 'URL-only'}`);
+    await sendAudioCard(sock, jid, msg, {
+      ...result,
+      title: result.title || video.title || 'Áudio',
+      author: result.author || video.author || '',
+      duration: result.duration || video.duration || '',
+      mimetype: result.mimetype || 'audio/mpeg',
+    });
+    return;
+  } catch (error) {
+    primaryError = error;
+    logMusic(sock, 'warn', `[PLAY AUDIO] primário não entregou jid=${jid}; a tentar motor local: ${String(error.message || '').slice(0, 100)}`);
+  }
 
-  await sendAudioCard(sock, jid, msg, {
-    ...result,
-    title: result.title || video.title || 'Áudio',
-    author: result.author || video.author || '',
-    duration: result.duration || video.duration || '',
-    mimetype: result.mimetype || 'audio/mpeg',
-  });
+  try {
+    logMusic(sock, 'info', `[PLAY AUDIO] a tentar motor local (ytdl) para ${mediaUrl.slice(0, 50)}...`);
+    const fallback = await ytdl.getAudio(mediaUrl, quality);
+    if (!fallback?.buffer) throw new Error('motor local não devolveu buffer');
+    logMusic(sock, 'info', `[PLAY AUDIO] ytdl OK - source=${fallback.source || 'desconhecida'} bytes=${fallback.buffer.length}`);
+    await sendAudioCard(sock, jid, msg, {
+      ...fallback,
+      title: fallback.title || video.title || 'Áudio',
+      author: fallback.author || video.author || '',
+      duration: fallback.duration || video.duration || '',
+      mimetype: fallback.mimetype || 'audio/mpeg',
+    });
+  } catch (fallbackError) {
+    const primary = primaryError?.message ? `primário: ${primaryError.message}; ` : '';
+    throw new Error(primary + 'fallback: ' + (fallbackError.message || 'falhou'));
+  }
 }
 
 async function runPlaySearch({ sock, m, msg, ctx, text, prefix, command }, resultIndex = 0, quality = {}) {
@@ -302,8 +312,8 @@ async function runPlaySearch({ sock, m, msg, ctx, text, prefix, command }, resul
         await enviarAudioResultado(sock, m.chat, msg, video, Q.audio);
       } catch (audioError) {
         audioFailed = true;
-        logMusic(sock, 'error', `[PLAY AUDIO] falha: ${String(audioError.message || '').slice(0, 80)}`);
-        await m.reply('❌ Sem áudio. Tenta \`' + (prefix || '!') + 'play2\` ou \`' + (prefix || '!') + 'ytd <url>\`');
+        logMusic(sock, 'error', `[PLAY AUDIO] falha final jid=${m.chat}: ${String(audioError.message || '').slice(0, 100)}`);
+        await m.reply('⚠️ O card de vídeo foi enviado, mas não consegui entregar o áudio desta vez.');
       }
     } else {
       await enviarCardPlay(sock, m, msg, video, prefix, Q, bodyExtra, footer);
@@ -313,18 +323,7 @@ async function runPlaySearch({ sock, m, msg, ctx, text, prefix, command }, resul
     if (!e.message?.includes('rate-overlimit')) {
       console.error('[PLAY ERROR]', e.message);
       sock.sendMessage(m.chat, { react: { text: '❌', key: m.key } });
-      
-      let errMsg = '❌ ';
-      if (e.message?.includes('Nenhum resultado')) {
-        errMsg += 'Nenhum resultado. Tenta outro nome.';
-      } else if (e.message?.includes('muito longo')) {
-        errMsg += 'Vídeo muito longo.';
-      } else if (e.message?.includes('Download indisponível') || e.message?.includes('falhou')) {
-        errMsg += 'Download falhou. Tenta \`' + (prefix || '!') + 'ytd <url>\`.';
-      } else {
-        errMsg += e.message?.slice(0, 80) || 'Erro.';
-      }
-      m.reply(errMsg);
+      m.reply('Erro ao buscar: ' + e.message);
     }
   }
 }
@@ -385,13 +384,18 @@ module.exports = function registerDownloadCases(registerCase) {
 
     react('⏳');
     try {
-      const r = await ytdl.getAudio(url, quality);
-      if (!r?.buffer || r.buffer.length < 1024) throw new Error('audio vazio');
-      await sendAudioCard(sock, ctx.remoteJid, msg, {
-        ...r,
-        title: r.title || 'Áudio',
-        mimetype: r.mimetype || 'audio/mpeg',
-      });
+      let r;
+      try {
+        r = await systemZeroPlay.ytAudio(url, quality);
+        // A URL externa pode expirar ou bloquear o servidor no momento do
+        // envio. Nesse caso, não basta ter obtido a URL: tenta o fallback
+        // local também quando a entrega do buffer falhar.
+        await sendAudioCard(sock, ctx.remoteJid, msg, r);
+      } catch (firstError) {
+        r = await ytdl.getAudio(url, quality);
+        if (!r || !r.buffer || r.buffer.length < 1024) throw new Error('audio vazio');
+        await sendAudioCard(sock, ctx.remoteJid, msg, r);
+      }
       react('✅');
     } catch (e) {
       react('❌');
@@ -416,8 +420,16 @@ module.exports = function registerDownloadCases(registerCase) {
 
     react('⏳');
     try {
-      const r = await ytdl.getVideo(url, resolution);
-      if (!r?.buffer || r.buffer.length < 4096) throw new Error('video vazio');
+      let r;
+      // O motor local prioriza MP4 AVC/AAC. A API externa às vezes devolvia
+      // um MP4 com codec que o WhatsApp Android recebia, mas não conseguia abrir.
+      try {
+        r = await ytdl.getVideo(url, resolution);
+      } catch (localError) {
+        r = await systemZeroPlay.ytVideo(url, resolution);
+        if (!r.buffer && r.url) r.buffer = await mediaHandler.fetchBuffer(r.url);
+      }
+      if (!r || !r.buffer || r.buffer.length < 4096) throw new Error('video vazio');
       const duration = r.duration || selectedDuration || '?';
       const cap = '🎬 *' + (r.title || 'Video') + '*\n👤 ' + (r.author || '') + '\n⏱️ ' + duration + ' | 📺 ' + (r.quality || resolution + 'p');
       await sendVideoFile(sock, ctx.remoteJid, msg, r.buffer, cap, r.title, {
