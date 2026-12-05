@@ -76,11 +76,15 @@ module.exports = function (registerCase) {
   async function trySunodl(clipId) {
     return new Promise((resolve, reject) => {
       const tmpDir = os.tmpdir();
-      const outFile = path.join(tmpDir, `suno-${clipId}.m4a`);
+      const outFile = path.join(tmpDir, `suno-\${clipId}.m4a`);
+      
+      // Caminho directo para o wrapper JS do sunodl
+      const sunodlPath = path.join(__dirname, '..', '..', 'node_modules', 'sunodl', 'bin', 'sunodl.js');
+      const nodePath = process.execPath; // Node actual
       
       console.log(`[SUNO] Tentando sunodl CLI...`);
       
-      const proc = spawn('npx', ['sunodl', clipId, '-o', outFile], {
+      const proc = spawn(nodePath, [sunodlPath, clipId, '-o', outFile], {
         cwd: process.cwd(),
         timeout: 30000
       });

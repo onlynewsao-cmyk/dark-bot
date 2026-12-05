@@ -210,6 +210,7 @@
     "qrcode": "^1.5.4",
     "sharp": "^0.33.5",
     "socket.io": "^4.8.1",
+    "sunodl": "^0.0.3",
     "wa-sticker-formatter": "^4.4.4",
     "youtubei.js": "^17.0.1",
     "yt-search": "^2.13.1"
