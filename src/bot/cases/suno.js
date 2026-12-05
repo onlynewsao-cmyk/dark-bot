@@ -1,16 +1,9 @@
 /**
- * SUNO AI DOWNLOADER v13.26
+ * SUNO AI DOWNLOADER v13.26 - CORRIGIDO
  * Comandos: !suno <url> | !sunodl <url> | !sunomusic <url>
  * 
  * Baixa músicas do Suno.ai a partir de links públicos
- * Suporta: suno.com/song/* e suno.com/s/*
- * 
- * Estratégia de download (fallback chain):
- * 1. sunodl CLI (se instalado) — desencripta áudio AES-GCM
- * 2. CDN directa (músicas antigas)
- * 3. API interna do Suno
- * 
- * Conversão automática: M4A → MP3 192kbps
+ * Estratégia simplificada e robusta
  */
 
 'use strict';
@@ -72,53 +65,20 @@ module.exports = function (registerCase) {
   }
 
   /**
-   * Converte M4A → MP3 usando ffmpeg-static
-   */
-  async function convertToMp3(inputPath, outputPath) {
-    return new Promise((resolve, reject) => {
-      let ffmpegPath;
-      try {
-        ffmpegPath = require('ffmpeg-static');
-      } catch (e) {
-        return reject(new Error('ffmpeg-static não instalado'));
-      }
-      
-      const proc = spawn(ffmpegPath, [
-        '-i', inputPath,
-        '-vn',                    // Sem vídeo
-        '-ab', '192k',            // 192 kbps
-        '-ar', '48000',           // 48 kHz (manter qualidade)
-        '-y',                     // Sobrescrever
-        outputPath
-      ], { timeout: 30000 });
-      
-      let stderr = '';
-      proc.stderr.on('data', (data) => { stderr += data.toString(); });
-      
-      proc.on('close', (code) => {
-        if (code === 0 && fs.existsSync(outputPath)) {
-          console.log(`[SUNO] Conversão OK: ${outputPath}`);
-          resolve(outputPath);
-        } else {
-          reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(0, 200)}`));
-        }
-      });
-      
-      proc.on('error', (err) => reject(err));
-    });
-  }
-
-  /**
    * Método 1: Usar sunodl CLI (desencripta áudio)
    */
   async function trySunodl(clipId) {
-    return new Promise((resolve, reject) => {
+    return new Promise((resolve) => {
       const tmpDir = os.tmpdir();
-      const outFile = path.join(tmpDir, `suno-${clipId}.m4a`);
+      const outFile = path.join(tmpDir, `suno-${clipId}-${Date.now()}.m4a`);
       
-      // Caminho directo para o wrapper JS do sunodl
       const sunodlPath = path.join(process.cwd(), 'node_modules', 'sunodl', 'bin', 'sunodl.js');
       const nodePath = process.execPath;
+      
+      if (!fs.existsSync(sunodlPath)) {
+        console.log('[SUNO] sunodl não instalado');
+        return resolve(null);
+      }
       
       console.log(`[SUNO] Tentando sunodl CLI...`);
       
@@ -134,11 +94,19 @@ module.exports = function (registerCase) {
       
       proc.on('close', (code) => {
         if (code === 0 && fs.existsSync(outFile)) {
-          const buffer = fs.readFileSync(outFile);
-          console.log(`[SUNO] sunodl OK: ${buffer.length} bytes`);
-          resolve({ buffer, source: 'sunodl', url: outFile, ext: 'm4a' });
+          const stat = fs.statSync(outFile);
+          if (stat.size > 100000) {
+            const buffer = fs.readFileSync(outFile);
+            console.log(`[SUNO] sunodl OK: ${buffer.length} bytes`);
+            try { fs.unlinkSync(outFile); } catch {}
+            resolve({ buffer, source: 'sunodl', ext: 'm4a' });
+          } else {
+            console.log(`[SUNO] sunodl: ficheiro muito pequeno (${stat.size} bytes)`);
+            try { fs.unlinkSync(outFile); } catch {}
+            resolve(null);
+          }
         } else {
-          console.log(`[SUNO] sunodl falhou: code=${code}, stderr=${stderr.slice(0, 200)}`);
+          console.log(`[SUNO] sunodl falhou: code=${code}`);
           resolve(null);
         }
       });
@@ -177,7 +145,7 @@ module.exports = function (registerCase) {
             });
             const buffer = Buffer.from(await audioResp.arrayBuffer());
             const ext = cdnUrl.endsWith('.mp3') ? 'mp3' : 'm4a';
-            return { buffer, source: 'cdn', url: cdnUrl, ext };
+            return { buffer, source: 'cdn', ext };
           }
         }
       } catch (e) {
@@ -213,26 +181,22 @@ module.exports = function (registerCase) {
       }
       
       const rights = await rightsResp.json();
-      console.log('[SUNO] Rights response:', JSON.stringify(rights).slice(0, 200));
       
       if (!rights.key || !rights.iv || !rights.glt) {
         return null;
       }
       
-      // Decifrar
       const { key: wrappedKey, iv: wrappedIv, glt } = rights;
       const masterKey = crypto.createHash('sha256').update(glt).digest();
       
       const keyBuf = Buffer.from(wrappedKey, 'base64');
       const ivBuf = Buffer.from(wrappedIv, 'base64');
       
-      // Unwrap
       const unwrappedKey = Buffer.alloc(16);
       for (let i = 0; i < 16; i++) {
         unwrappedKey[i] = keyBuf[i] ^ masterKey[i];
       }
       
-      // Buscar áudio
       const audioUrl = `https://cdn1.suno.ai/${clipId}.m4a`;
       const audioResp = await fetch(audioUrl, {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
@@ -242,12 +206,11 @@ module.exports = function (registerCase) {
       
       const encrypted = Buffer.from(await audioResp.arrayBuffer());
       
-      // Decifrar com AES-CTR
       const decipher = crypto.createDecipheriv('aes-128-ctr', unwrappedKey, ivBuf.slice(0, 16));
       const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
       
       console.log(`[SUNO] Desencriptado: ${decrypted.length} bytes`);
-      return { buffer: decrypted, source: 'encrypted', url: audioUrl, ext: 'm4a' };
+      return { buffer: decrypted, source: 'encrypted', ext: 'm4a' };
       
     } catch (e) {
       console.log('[SUNO] Erro em tryEncryptedApi:', e.message);
@@ -256,30 +219,88 @@ module.exports = function (registerCase) {
   }
 
   /**
+   * Converte M4A → MP3 usando ffmpeg-static
+   */
+  async function convertToMp3(inputBuffer) {
+    return new Promise((resolve, reject) => {
+      let ffmpegPath;
+      try {
+        ffmpegPath = require('ffmpeg-static');
+      } catch (e) {
+        return reject(new Error('ffmpeg-static não instalado'));
+      }
+      
+      const tmpIn = path.join(os.tmpdir(), `suno-convert-${Date.now()}.m4a`);
+      const tmpOut = path.join(os.tmpdir(), `suno-convert-${Date.now()}.mp3`);
+      
+      fs.writeFileSync(tmpIn, inputBuffer);
+      
+      const proc = spawn(ffmpegPath, [
+        '-i', tmpIn,
+        '-vn',
+        '-ab', '192k',
+        '-ar', '48000',
+        '-y',
+        tmpOut
+      ], { timeout: 30000 });
+      
+      let stderr = '';
+      proc.stderr.on('data', (data) => { stderr += data.toString(); });
+      
+      proc.on('close', (code) => {
+        if (code === 0 && fs.existsSync(tmpOut)) {
+          const mp3Buffer = fs.readFileSync(tmpOut);
+          try { fs.unlinkSync(tmpIn); } catch {}
+          try { fs.unlinkSync(tmpOut); } catch {}
+          resolve(mp3Buffer);
+        } else {
+          try { fs.unlinkSync(tmpIn); } catch {}
+          try { fs.unlinkSync(tmpOut); } catch {}
+          reject(new Error(`ffmpeg exit ${code}`));
+        }
+      });
+      
+      proc.on('error', (err) => {
+        try { fs.unlinkSync(tmpIn); } catch {}
+        try { fs.unlinkSync(tmpOut); } catch {}
+        reject(err);
+      });
+    });
+  }
+
+  /**
    * Download principal — tenta todos os métodos
    */
   async function downloadSunoAudio(clipId) {
-    // Método 1: sunodl CLI
+    console.log(`[SUNO] A baixar: ${clipId}`);
+    
     const sunodlResult = await trySunodl(clipId);
-    if (sunodlResult) return sunodlResult;
+    if (sunodlResult) {
+      console.log('[SUNO] ✅ sunodl funcionou');
+      return sunodlResult;
+    }
     
-    // Método 2: CDN directa
     const cdnResult = await tryCdnDirect(clipId);
-    if (cdnResult) return cdnResult;
+    if (cdnResult) {
+      console.log('[SUNO] ✅ CDN funcionou');
+      return cdnResult;
+    }
     
-    // Método 3: API encriptada
     const encResult = await tryEncryptedApi(clipId);
-    if (encResult) return encResult;
+    if (encResult) {
+      console.log('[SUNO] ✅ API encriptada funcionou');
+      return encResult;
+    }
     
-    throw new Error('Não consegui baixar o áudio. O Suno protege com encriptação.\n\n💡 Para baixar, instala sunodl:\n`npm install -g sunodl`');
+    throw new Error('Não consegui baixar o áudio. O Suno protege com encriptação.');
   }
 
   // ═══ !suno <url> ═══
-  registerCase(['suno', 'sunodl', 'sunomusic', 'sunoai', 'sunodownload'], async (a) => {
-    const url = (a.text || '').trim();
+  registerCase(['suno', 'sunodl', 'sunomusic', 'sunoai', 'sunodownload'], async ({ sock, msg, ctx, args, prefix, reply, react, chat }) => {
+    const url = (args || []).join(' ').trim();
     
     if (!url) {
-      return a.reply(
+      return reply(
         '🎵 *SUNO AI DOWNLOADER*\n\n' +
         'Baixe músicas do Suno.ai\n\n' +
         '📝 *Como usar:*\n' +
@@ -294,49 +315,38 @@ module.exports = function (registerCase) {
     }
     
     if (!url.includes('suno.com')) {
-      return a.reply('❌ Link inválido. Deve ser do suno.com');
+      return reply('❌ Link inválido. Deve ser do suno.com');
     }
     
-    a.react('⏳');
+    react('⏳');
     
     try {
-      a.reply('🔍 A processar link...');
+      await reply('🔍 A processar link...');
       const { clipId, songUrl } = await extractClipId(url);
       
-      a.reply('📥 A baixar música...');
+      await reply('📥 A baixar música...');
       const [metadata, audio] = await Promise.all([
         fetchMetadata(clipId),
         downloadSunoAudio(clipId)
       ]);
       
-      // Converter M4A → MP3 se necessário
+      console.log(`[SUNO] Baixado: ${audio.buffer.length} bytes (${audio.source})`);
+      
       let finalBuffer = audio.buffer;
       let finalMime = 'audio/mpeg';
       
       if (audio.ext === 'm4a') {
-        a.reply('🔄 A converter para MP3...');
-        const tmpM4a = path.join(os.tmpdir(), `suno-convert-${clipId}.m4a`);
-        const tmpMp3 = path.join(os.tmpdir(), `suno-convert-${clipId}.mp3`);
-        
+        await reply('🔄 A converter para MP3...');
         try {
-          fs.writeFileSync(tmpM4a, audio.buffer);
-          await convertToMp3(tmpM4a, tmpMp3);
-          finalBuffer = fs.readFileSync(tmpMp3);
+          finalBuffer = await convertToMp3(audio.buffer);
           finalMime = 'audio/mpeg';
-          
-          // Limpar ficheiros temporários
-          try { fs.unlinkSync(tmpM4a); } catch {}
-          try { fs.unlinkSync(tmpMp3); } catch {}
-          
           console.log(`[SUNO] Convertido M4A→MP3: ${audio.buffer.length} → ${finalBuffer.length} bytes`);
         } catch (e) {
-          console.log(`[SUNO] Conversão falhou: ${e.message}`);
-          // Manter M4A original
+          console.log(`[SUNO] Conversão falhou: ${e.message}, a enviar M4A original`);
           finalMime = 'audio/mp4';
         }
       }
       
-      // Baixar capa
       let coverBuffer = null;
       if (metadata.imageUrl) {
         try {
@@ -351,8 +361,9 @@ module.exports = function (registerCase) {
         }
       }
       
-      // Enviar áudio
-      await a.sock.sendMessage(a.chat, {
+      console.log(`[SUNO] A enviar áudio para ${chat}...`);
+      
+      await sock.sendMessage(chat, {
         audio: finalBuffer,
         mimetype: finalMime,
         ptt: false,
@@ -367,38 +378,39 @@ module.exports = function (registerCase) {
             showAdAttribution: false
           }
         }
-      }, { quoted: a.msg });
+      }, { quoted: msg });
       
-      // Enviar capa
       if (coverBuffer) {
-        await a.sock.sendMessage(a.chat, {
+        await sock.sendMessage(chat, {
           image: coverBuffer,
           caption: `🖼️ *${metadata.title}*\n👤 ${metadata.artist}\n\n🎵 Feito com Suno AI`
-        }, { quoted: a.msg });
+        }, { quoted: msg });
       }
       
-      a.react('✅');
+      react('✅');
       
     } catch (e) {
       console.error('[SUNO ERROR]', e);
-      a.react('❌');
+      react('❌');
       
       let errMsg = '❌ *Erro ao baixar do Suno*\n\n';
       
       if (e.message.includes('Link') || e.message.includes('inválido')) {
         errMsg += '🔗 Link inválido\n\n';
         errMsg += '💡 *Exemplo:*\n`!suno https://suno.com/s/abc123`';
-      } else if (e.message.includes('encriptação') || e.message.includes('sunodl')) {
+      } else if (e.message.includes('encriptação')) {
         errMsg += '🔒 Áudio encriptado\n\n';
         errMsg += '💡 *Solução:*\n';
-        errMsg += 'No servidor do bot, instala:\n';
-        errMsg += '`npm install -g sunodl`\n\n';
+        errMsg += 'No servidor do bot:\n';
+        errMsg += '`npm install sunodl @codevico/sunodl-linux-x64`\n\n';
         errMsg += 'Depois tenta novamente.';
+      } else if (e.message.includes('HTTP 404')) {
+        errMsg += '🔍 Música não encontrada';
       } else {
-        errMsg += '⚠️ ' + e.message.slice(0, 200);
+        errMsg += '⚠️ ' + e.message.slice(0, 150);
       }
       
-      await a.reply(errMsg);
+      await reply(errMsg);
     }
   });
 };
