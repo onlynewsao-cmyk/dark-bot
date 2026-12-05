@@ -123,6 +123,7 @@ module.exports = { downloadFromMessage, fetchBuffer, fetchJson, fetchJsonPost, i
 // v7.56: bytes de áudio válidos? (MP3/MP4-M4A/OGG/WAV)
 // Envia-se lixo (HTML de erro, truncado) e alguns clientes não renderizam
 // a mensagem — fica "invisível" para uns e visível para o bot.
+// v13.26 FIX: adicionado WebM/EBML (yt-dlp baixa Opus em WebM por padrão)
 function isAudioBytes(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 1024) return false;
   if (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0) return true; // MP3 frame sync
@@ -130,11 +131,13 @@ function isAudioBytes(buf) {
   if (buf.toString('ascii', 4, 8) === 'ftyp') return true; // MP4/M4A
   if (buf[0] === 0x4F && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) return true; // OggS
   if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) return true; // RIFF/WAV
+  if (buf[0] === 0x1A && buf[1] === 0x45 && buf[2] === 0xDF && buf[3] === 0xA3) return true; // WebM/EBML (Opus)
   return false;
 }
 
 // O provider pode rotular M4A/OGG como MP3. O WhatsApp aceita o buffer,
 // mas alguns clientes não o reproduzem/mostram se o mimetype não coincidir.
+// v13.26 FIX: adicionado WebM/EBML detection
 function audioMimeFromBytes(buf, fallback = 'audio/mpeg') {
   if (!Buffer.isBuffer(buf)) return fallback;
   if (buf[0] === 0x49 && buf[1] === 0x44 && buf[2] === 0x33) return 'audio/mpeg';
@@ -142,6 +145,7 @@ function audioMimeFromBytes(buf, fallback = 'audio/mpeg') {
   if (buf.toString('ascii', 4, 8) === 'ftyp') return 'audio/mp4';
   if (buf[0] === 0x4F && buf[1] === 0x67 && buf[2] === 0x67 && buf[3] === 0x53) return 'audio/ogg; codecs=opus';
   if (buf[0] === 0x52 && buf[1] === 0x49 && buf[2] === 0x46 && buf[3] === 0x46) return 'audio/wav';
+  if (buf[0] === 0x1A && buf[1] === 0x45 && buf[2] === 0xDF && buf[3] === 0xA3) return 'audio/webm; codecs=opus';
   return fallback;
 }
 

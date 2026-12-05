@@ -177,7 +177,7 @@ async function getAudioWithYtdlp(videoUrl) {
   
   try {
     await execFileAsync(ytdlpBin(), [
-      '-f', 'bestaudio',
+      '-f', 'bestaudio[ext=m4a]/bestaudio',
       '-o', tmpFile,
       '--no-warnings',
       '--no-playlist',

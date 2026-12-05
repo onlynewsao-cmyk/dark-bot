@@ -59,13 +59,32 @@ async function sendAudioCard(sock, jid, quoted, r) {
   }
 
   const mime = mediaHandler.audioMimeFromBytes?.(audioBuffer, declaredMime) || declaredMime;
+
+  // v13.26 FIX: WhatsApp não suporta WebM/Opus/OGG para reprodução inline.
+  // Converter para MP3 se for formato não suportado.
+  let finalBuffer = audioBuffer;
+  let finalMime = mime;
+  
+  if (mime.includes('webm') || mime.includes('ogg')) {
+    try {
+      const ytdl = require('../ytdl');
+      const mp3 = await ytdl.toMp3(audioBuffer, '128k');
+      if (mp3 && mp3.length > 10000) {
+        finalBuffer = mp3;
+        finalMime = 'audio/mpeg';
+        console.log(`[MUSIC-SEND] convertido ${mime} → MP3 (${mp3.length} bytes)`);
+      }
+    } catch (convErr) {
+      console.warn('[MUSIC-SEND] conversão falhou:', convErr.message?.slice(0, 60));
+    }
+  }
   const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'mp3';
   const fileName = `${title.replace(/[/\\?%*:|"<>]/g, '-').slice(0, 60)}.${ext}`;
-  const details = `jid=${jid} bytes=${audioBuffer.length} mime=${mime} source=${r.source || r.quality || 'desconhecida'}`;
+  const details = `jid=${jid} bytes=${finalBuffer.length} mime=${finalMime} source=${r.source || r.quality || 'desconhecida'}`;
   logMusic(sock, 'info', `[MUSIC-SEND] pronto ${details}`);
 
   try {
-    const result = await sock.sendMessage(jid, { audio: audioBuffer, mimetype: mime, fileName, ptt: false }, { quoted });
+    const result = await sock.sendMessage(jid, { audio: finalBuffer, mimetype: finalMime, fileName, ptt: false }, { quoted });
     logMusic(sock, 'success', `[MUSIC-SEND] entregue como áudio ${details}`);
     return result;
   } catch (audioSendError) {
@@ -75,8 +94,8 @@ async function sendAudioCard(sock, jid, quoted, r) {
     logMusic(sock, 'warn', `[MUSIC-SEND] áudio recusado; fallback documento jid=${jid} erro=${String(audioSendError.message || '').slice(0, 90)}`);
     try {
       const result = await sock.sendMessage(jid, {
-        document: audioBuffer,
-        mimetype: mime,
+        document: finalBuffer,
+        mimetype: finalMime,
         fileName,
         caption: `🎵 ${title}\n📎 Enviado como ficheiro para garantir a entrega.`,
       }, { quoted });
