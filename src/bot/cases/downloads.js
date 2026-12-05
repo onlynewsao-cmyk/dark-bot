@@ -195,45 +195,19 @@ async function enviarAudioResultado(sock, jid, msg, video, quality) {
   const mediaUrl = String(video.youtube_url || video.url || '').trim();
   if (!mediaUrl) throw new Error('resultado sem URL de áudio');
 
-  // A API de busca pode devolver uma URL de download expirada. Antes este
-  // erro terminava o !play, mesmo com o motor local/Piped ainda disponível.
-  // A entrega faz parte do provider: se não conseguimos enviar os bytes,
-  // tentamos um segundo motor e só então declaramos falha.
-  let primaryError;
-  try {
-    logMusic(sock, 'info', `[PLAY AUDIO] a tentar SystemZone API para ${mediaUrl.slice(0, 50)}...`);
-    const result = await systemZeroPlay.ytAudio(mediaUrl, quality);
-    if (!result || (!result.buffer && !result.url)) throw new Error('provider não devolveu áudio');
-    logMusic(sock, 'info', `[PLAY AUDIO] SystemZone OK - source=${result.source || 'desconhecida'} bytes=${result.buffer ? result.buffer.length : 'URL-only'}`);
-    await sendAudioCard(sock, jid, msg, {
-      ...result,
-      title: result.title || video.title || 'Áudio',
-      author: result.author || video.author || '',
-      duration: result.duration || video.duration || '',
-      mimetype: result.mimetype || 'audio/mpeg',
-    });
-    return;
-  } catch (error) {
-    primaryError = error;
-    logMusic(sock, 'warn', `[PLAY AUDIO] primário não entregou jid=${jid}; a tentar motor local: ${String(error.message || '').slice(0, 100)}`);
-  }
+  // Motor local: devolve buffer real (sem URLs expiradas)
+  logMusic(sock, 'info', `[PLAY AUDIO] ytdl local para ${mediaUrl.slice(0, 50)}...`);
+  const result = await ytdl.getAudio(mediaUrl, quality);
+  if (!result?.buffer) throw new Error('motor local não devolveu buffer');
+  logMusic(sock, 'info', `[PLAY AUDIO] OK source=${result.source} bytes=${result.buffer.length}`);
 
-  try {
-    logMusic(sock, 'info', `[PLAY AUDIO] a tentar motor local (ytdl) para ${mediaUrl.slice(0, 50)}...`);
-    const fallback = await ytdl.getAudio(mediaUrl, quality);
-    if (!fallback?.buffer) throw new Error('motor local não devolveu buffer');
-    logMusic(sock, 'info', `[PLAY AUDIO] ytdl OK - source=${fallback.source || 'desconhecida'} bytes=${fallback.buffer.length}`);
-    await sendAudioCard(sock, jid, msg, {
-      ...fallback,
-      title: fallback.title || video.title || 'Áudio',
-      author: fallback.author || video.author || '',
-      duration: fallback.duration || video.duration || '',
-      mimetype: fallback.mimetype || 'audio/mpeg',
-    });
-  } catch (fallbackError) {
-    const primary = primaryError?.message ? `primário: ${primaryError.message}; ` : '';
-    throw new Error(primary + 'fallback: ' + (fallbackError.message || 'falhou'));
-  }
+  await sendAudioCard(sock, jid, msg, {
+    ...result,
+    title: result.title || video.title || 'Áudio',
+    author: result.author || video.author || '',
+    duration: result.duration || video.duration || '',
+    mimetype: result.mimetype || 'audio/mpeg',
+  });
 }
 
 async function runPlaySearch({ sock, m, msg, ctx, text, prefix, command }, resultIndex = 0, quality = {}) {
@@ -353,18 +327,13 @@ module.exports = function registerDownloadCases(registerCase) {
 
     react('⏳');
     try {
-      let r;
-      try {
-        r = await systemZeroPlay.ytAudio(url, quality);
-        // A URL externa pode expirar ou bloquear o servidor no momento do
-        // envio. Nesse caso, não basta ter obtido a URL: tenta o fallback
-        // local também quando a entrega do buffer falhar.
-        await sendAudioCard(sock, ctx.remoteJid, msg, r);
-      } catch (firstError) {
-        r = await ytdl.getAudio(url, quality);
-        if (!r || !r.buffer || r.buffer.length < 1024) throw new Error('audio vazio');
-        await sendAudioCard(sock, ctx.remoteJid, msg, r);
-      }
+      const r = await ytdl.getAudio(url, quality);
+      if (!r?.buffer || r.buffer.length < 1024) throw new Error('audio vazio');
+      await sendAudioCard(sock, ctx.remoteJid, msg, {
+        ...r,
+        title: r.title || 'Áudio',
+        mimetype: r.mimetype || 'audio/mpeg',
+      });
       react('✅');
     } catch (e) {
       react('❌');
@@ -389,16 +358,8 @@ module.exports = function registerDownloadCases(registerCase) {
 
     react('⏳');
     try {
-      let r;
-      // O motor local prioriza MP4 AVC/AAC. A API externa às vezes devolvia
-      // um MP4 com codec que o WhatsApp Android recebia, mas não conseguia abrir.
-      try {
-        r = await ytdl.getVideo(url, resolution);
-      } catch (localError) {
-        r = await systemZeroPlay.ytVideo(url, resolution);
-        if (!r.buffer && r.url) r.buffer = await mediaHandler.fetchBuffer(r.url);
-      }
-      if (!r || !r.buffer || r.buffer.length < 4096) throw new Error('video vazio');
+      const r = await ytdl.getVideo(url, resolution);
+      if (!r?.buffer || r.buffer.length < 4096) throw new Error('video vazio');
       const duration = r.duration || selectedDuration || '?';
       const cap = '🎬 *' + (r.title || 'Video') + '*\n👤 ' + (r.author || '') + '\n⏱️ ' + duration + ' | 📺 ' + (r.quality || resolution + 'p');
       await sendVideoFile(sock, ctx.remoteJid, msg, r.buffer, cap, r.title, {

@@ -378,12 +378,123 @@ async function ytsearch(query) {
   }
 }
 
+// ─── Busca de vídeo (para !video) ───────────────────────────
+async function searchVideoList(query, maxResults = 8) {
+  try {
+    const yts = require('yt-search');
+    const r = await yts(query);
+    return r.videos.slice(0, maxResults).map(v => ({
+      title: v.title,
+      url: v.url,
+      duration: v.timestamp,
+      thumbnail: v.thumbnail,
+      author: v.author?.name,
+    }));
+  } catch (e) {
+    console.error('[YTDLP] searchVideoList falhou:', e.message);
+    return [];
+  }
+}
+
+// ─── Baixar vídeo MP4 ───────────────────────────────────────
+async function getVideoWithYtdlp(videoUrl, maxHeight) {
+  const tmpFile = path.join(os.tmpdir(), `ytdl-v-${Date.now()}.mp4`);
+  
+  try {
+    await execFileAsync(ytdlpBin(), [
+      '-f', `bestvideo[height<=${maxHeight}]+bestaudio/best[height<=${maxHeight}]/best`,
+      '-o', tmpFile,
+      '--no-warnings',
+      '--no-playlist',
+      '--merge-output-format', 'mp4',
+      videoUrl
+    ], { timeout: 90000, maxBuffer: 100 * 1024 * 1024 });
+    
+    if (!fs.existsSync(tmpFile)) throw new Error('yt-dlp não criou o ficheiro');
+    const buffer = fs.readFileSync(tmpFile);
+    
+    const { stdout: metadata } = await execFileAsync(ytdlpBin(), [
+      '-j', '--no-playlist', '--no-warnings', videoUrl
+    ], { timeout: 30000, maxBuffer: 10 * 1024 * 1024 });
+    const info = JSON.parse(metadata);
+    
+    try { fs.unlinkSync(tmpFile); } catch {}
+    
+    return {
+      buffer, source: 'yt-dlp',
+      duration: parseInt(info.duration) || 0,
+      title: info.title || 'Unknown',
+      thumbnail: info.thumbnail,
+      dimensions: { height: parseInt(info.height) || maxHeight }
+    };
+  } catch (e) {
+    try { fs.unlinkSync(tmpFile); } catch {}
+    throw e;
+  }
+}
+
+async function getVideo(videoUrl, quality = '480') {
+  const maxHeight = parseInt(quality) || 480;
+  const videoId = extractVideoId(videoUrl);
+  if (!videoId) throw new Error('URL de YouTube inválida');
+  
+  console.log(`[YTDLP] A baixar vídeo: ${videoId} (${quality}p)`);
+  
+  // 1. yt-dlp (vídeo)
+  const ytdlp = ytdlpBin();
+  if (ytdlp) {
+    try {
+      return await getVideoWithYtdlp(videoUrl, maxHeight);
+    } catch (e) {
+      console.log('[YTDLP] yt-dlp vídeo falhou:', e.message.slice(0, 80));
+    }
+  }
+  
+  // 2. youtubei.js (vídeo)
+  try {
+    console.log('[YTDLP] A usar youtubei.js para vídeo...');
+    const { Innertube } = require('youtubei.js');
+    const yt = await Innertube.create();
+    const info = await yt.getBasicInfo(videoId);
+    
+    const videoFormats = info.streaming_data?.adaptive_formats?.filter(f => f.has_video && !f.has_audio) || [];
+    const audioFormats = info.streaming_data?.adaptive_formats?.filter(f => f.has_audio && !f.has_video) || [];
+    
+    // Escolher melhor vídeo ≤ maxHeight
+    videoFormats.sort((a, b) => (parseInt(b.height) || 0) - (parseInt(a.height) || 0));
+    const videoFmt = videoFormats.find(f => (parseInt(f.height) || 9999) <= maxHeight) || videoFormats[0];
+    
+    if (!videoFmt) throw new Error('Nenhum formato de vídeo disponível');
+    
+    const [videoBuf, audioBuf] = await Promise.all([
+      videoFmt.download(),
+      audioFormats[0]?.download().catch(() => null)
+    ]);
+    
+    return {
+      buffer: videoBuf,
+      source: 'youtubei.js',
+      duration: parseInt(videoFmt.duration?.seconds) || 0,
+      title: info.basic_info?.title || 'Unknown',
+      thumbnail: info.basic_info?.thumbnail?.[0]?.url,
+      dimensions: { height: parseInt(videoFmt.height) || maxHeight }
+    };
+  } catch (e) {
+    console.log('[YTDLP] youtubei.js vídeo falhou:', e.message.slice(0, 80));
+  }
+  
+  throw new Error('Todos os motores de vídeo falharam');
+}
+
 module.exports = {
   getAudio,
+  getVideo,
   toMp3,
   ytsearch,
+  searchVideoList,
   extractVideoId,
   ffmpegBin,
   ytdlpBin,
+  updateYtdlp,
   checkDownloadDeps
 };
