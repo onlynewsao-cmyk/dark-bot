@@ -158,7 +158,14 @@ async function updateYtdlp() {
 
 // ─── Extrair vídeo ID ────────────────────────────────────────
 function extractVideoId(url) {
-  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  if (!url) return null;
+  // Padrões suportados:
+  // https://www.youtube.com/watch?v=ID
+  // https://youtu.be/ID
+  // https://www.youtube.com/embed/ID
+  // https://www.youtube.com/v/ID
+  // https://www.youtube.com/shorts/ID
+  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|v\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
   return match ? match[1] : null;
 }
 
@@ -214,9 +221,17 @@ async function getAudioWithYtdlCore(videoId) {
   console.log('[YTDLP] A usar @distube/ytdl-core...');
   
   const ytdl = require('@distube/ytdl-core');
-  const info = await ytdl.getInfo(videoId);
   
-  const audioFormats = ytdl.filterFormats(info.formats, 'audioonly');
+  // Nova API do @distube/ytdl-core v5+
+  let info;
+  try {
+    info = await ytdl.getBasicInfo(`https://www.youtube.com/watch?v=${videoId}`);
+  } catch (e) {
+    throw new Error(`getBasicInfo falhou: ${e.message.slice(0, 80)}`);
+  }
+  
+  const formats = info?.streaming_data?.adaptive_formats || [];
+  const audioFormats = formats.filter(f => f.has_audio && !f.has_video);
   
   if (audioFormats.length === 0) {
     throw new Error('Nenhum formato de áudio disponível');
@@ -225,33 +240,20 @@ async function getAudioWithYtdlCore(videoId) {
   audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
   const format = audioFormats[0];
   
-  const duration = parseInt(info.videoDetails.lengthSeconds) || 0;
+  const duration = parseInt(info?.video_details?.length_seconds) || 0;
   
   if (duration > MAX_SEC) {
     throw new Error(`Vídeo muito longo: ${Math.floor(duration / 60)}:${(duration % 60).toString().padStart(2, '0')}`);
   }
   
-  // Download
-  const chunks = [];
-  const stream = ytdl.downloadFromInfo(info, { format });
-  
-  for await (const chunk of stream) {
-    chunks.push(chunk);
-    const totalSize = chunks.reduce((acc, c) => acc + c.length, 0);
-    
-    if (totalSize > PIPED_MAX_BYTES) {
-      throw new Error('Download excede 50MB');
-    }
-  }
-  
-  const buffer = Buffer.concat(chunks);
+  const buffer = await format.download();
   
   return {
     buffer,
     source: 'ytdl-core',
     duration,
-    title: info.videoDetails.title,
-    thumbnail: info.videoDetails.thumbnails?.[0]?.url
+    title: info?.video_details?.title || 'Unknown',
+    thumbnail: info?.video_details?.thumbnails?.[0]?.url || ''
   };
 }
 
@@ -356,43 +358,32 @@ async function toMp3(buffer, bitrate = '128k') {
   }
 }
 
-// ─── Busca com yt-search ────────────────────────────────────
+// ─── Busca com youtubei.js (mais fiável que yt-search) ──────
 async function ytsearch(query) {
   try {
-    const yts = require('yt-search');
-    const r = await yts(query);
+    const { Innertube } = require('youtubei.js');
+    const yt = await Innertube.create();
+    const search = await yt.search(query, { type: 'video', limit: 5 });
     
     return {
-      resultados: r.videos.slice(0, 5).map(v => ({
-        title: v.title,
-        duration: v.timestamp,
-        youtube_url: v.url,
-        thumbnail: v.thumbnail,
-        author: v.author?.name
+      resultados: search.results.map(v => ({
+        title: v.title?.text || v.title || 'Unknown',
+        duration: v.duration?.text || v.duration || '',
+        youtube_url: `https://www.youtube.com/watch?v=${v.id}`,
+        thumbnail: v.thumbnails?.[0]?.url || '',
+        author: v.author?.name || v.author?.title || ''
       }))
     };
   } catch (e) {
-    console.error('[YTDLP] yt-search falhou:', e.message);
+    console.error('[YTDLP] youtubei.js search falhou:', e.message);
     return { resultados: [] };
   }
 }
 
-// ─── Busca de vídeo (para !video) ───────────────────────────
+// ─── Busca com searchVideoList ──────────────────────────────
 async function searchVideoList(query, maxResults = 8) {
-  try {
-    const yts = require('yt-search');
-    const r = await yts(query);
-    return r.videos.slice(0, maxResults).map(v => ({
-      title: v.title,
-      url: v.url,
-      duration: v.timestamp,
-      thumbnail: v.thumbnail,
-      author: v.author?.name,
-    }));
-  } catch (e) {
-    console.error('[YTDLP] searchVideoList falhou:', e.message);
-    return [];
-  }
+  const r = await ytsearch(query);
+  return r.resultados.slice(0, maxResults);
 }
 
 // ─── Baixar vídeo MP4 ───────────────────────────────────────
@@ -400,16 +391,41 @@ async function getVideoWithYtdlp(videoUrl, maxHeight) {
   const tmpFile = path.join(os.tmpdir(), `ytdl-v-${Date.now()}.mp4`);
   
   try {
-    await execFileAsync(ytdlpBin(), [
-      '-f', `bestvideo[height<=${maxHeight}]+bestaudio/best[height<=${maxHeight}]/best`,
-      '-o', tmpFile,
-      '--no-warnings',
-      '--no-playlist',
-      '--merge-output-format', 'mp4',
-      videoUrl
-    ], { timeout: 90000, maxBuffer: 100 * 1024 * 1024 });
+    // Tentar 1: Com merge (precisa de ffmpeg)
+    let success = false;
+    try {
+      await execFileAsync(ytdlpBin(), [
+        '-f', `bestvideo[height<=${maxHeight}]+bestaudio/best[height<=${maxHeight}]/best`,
+        '-o', tmpFile,
+        '--no-warnings',
+        '--no-playlist',
+        '--merge-output-format', 'mp4',
+        videoUrl
+      ], { timeout: 90000, maxBuffer: 100 * 1024 * 1024 });
+      
+      if (fs.existsSync(tmpFile)) success = true;
+    } catch (mergeErr) {
+      // Merge falhou (provavelmente sem ffmpeg)
+    }
     
-    if (!fs.existsSync(tmpFile)) throw new Error('yt-dlp não criou o ficheiro');
+    // Tentar 2: Só vídeo (sem merge)
+    if (!success) {
+      try {
+        await execFileAsync(ytdlpBin(), [
+          '-f', `bestvideo[height<=${maxHeight}]/best`,
+          '-o', tmpFile,
+          '--no-warnings',
+          '--no-playlist',
+          videoUrl
+        ], { timeout: 90000, maxBuffer: 100 * 1024 * 1024 });
+        
+        if (fs.existsSync(tmpFile)) success = true;
+      } catch (videoOnlyErr) {
+        // Também falhou
+      }
+    }
+    
+    if (!success) throw new Error('yt-dlp não criou o ficheiro');
     const buffer = fs.readFileSync(tmpFile);
     
     const { stdout: metadata } = await execFileAsync(ytdlpBin(), [
