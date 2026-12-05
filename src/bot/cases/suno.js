@@ -269,21 +269,16 @@ module.exports = function (registerCase) {
       console.error('[SUNO ERROR]', e.message);
       sock.sendMessage(from, { react: { text: '❌', key: m.key } });
 
-      let errMsg = '❌ *Erro ao baixar do Suno*\n\n';
+      let errMsg = '❌ ';
       if (e.message === 'download_failed') {
-        errMsg += '🔒 Áudio encriptado\n\n';
-        errMsg += '💡 Instala no servidor:\n';
-        errMsg += '`npm install sunodl @codevico/sunodl-linux-x64`\n';
-        errMsg += '`apt install -y ffmpeg`';
+        errMsg += 'Suno encriptado. Instala sunodl no servidor.';
       } else if (e.message.includes('Link')) {
-        errMsg += '🔗 Link inválido\n\n';
-        errMsg += '`!suno https://suno.com/s/abc123`';
-      } else if (e.message.includes('HTTP 404')) {
-        errMsg += '🔍 Música não encontrada';
+        errMsg += 'Link inválido. \`!suno https://suno.com/s/abc\`';
+      } else if (e.message.includes('404')) {
+        errMsg += 'Música não encontrada.';
       } else {
-        errMsg += e.message?.slice(0, 150) || 'Erro desconhecido';
+        errMsg += e.message?.slice(0, 60) || 'Erro.';
       }
-
       await reply(errMsg);
     }
   });
