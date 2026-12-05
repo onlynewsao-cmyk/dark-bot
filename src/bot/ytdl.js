@@ -1,13 +1,12 @@
 /**
- * DARK BOT v7.3 — YT Download Engine v13.26
+ * DARK BOT v7.3 — YT Download Engine v13.26 (LOCAL ONLY)
  * ─────────────────────────────────────────────────────────────
- * Estratégia multi-fallback ROBUSTA:
+ * Apenas motores locais com buffer real:
  *  1. yt-dlp local (mais fiável)
  *  2. @distube/ytdl-core (npm)
  *  3. youtubei.js (npm)
- *  4. SystemZone API
- *  5. Piped API
  * 
+ * Sem APIs externas — tudo devolve buffer real para WhatsApp.
  * Áudio: baixa M4A/MP4 → extrai MP3 com ffmpeg-static
  * Vídeo: baixa MP4 directo
  */
@@ -19,8 +18,6 @@ const os         = require('os');
 const { spawnSync, spawn } = require('child_process');
 const execFileAsync = require('util').promisify(require('child_process').execFile);
 
-const SZ_URL = (process.env.SYSTEMZONE_API_URL || 'https://systemzone.store').replace(/\/$/, '');
-const SZ_KEY = process.env.SYSTEMZONE_API_KEY || 'freekey';
 const MAX_SEC = Number(process.env.MAX_YOUTUBE_SECONDS || 5400);
 const PIPED_MAX_BYTES = 50 * 1024 * 1024;
 
@@ -53,16 +50,18 @@ function checkDownloadDeps() {
     deps.youtubei = '✅ npm';
   } catch { deps.youtubei = '❌ npm'; }
   
-  deps.systemZone = `${SZ_URL} (key: ${SZ_KEY === 'freekey' ? 'free' : 'custom'})`;
-  
-  console.log('[YTDLP] ═══ Dependências de Download v13.26 ═══');
+  console.log('[YTDLP] ═══ Dependências de Download v13.26 (LOCAL ONLY) ═══');
   console.log(`[YTDLP] yt-dlp:       ${deps.ytdlp}`);
   console.log(`[YTDLP] ffmpeg:       ${deps.ffmpeg}`);
   console.log(`[YTDLP] ffmpeg-static:${deps.ffmpegStatic}`);
   console.log(`[YTDLP] ytdl-core:    ${deps.ytdlCore}`);
   console.log(`[YTDLP] youtubei.js:  ${deps.youtubei}`);
-  console.log(`[YTDLP] SystemZone:   ${deps.systemZone}`);
-  console.log('[YTDLP] ═══════════════════════════════════════');
+  console.log('[YTDLP] ═══════════════════════════════════════════════════════');
+  
+  if (deps.ytdlCore.startsWith('❌') && deps.youtubei.startsWith('❌') && deps.ytdlp.startsWith('❌')) {
+    console.error('[YTDLP] ⚠️ NENHUM motor de download disponível!');
+    console.error('[YTDLP] Instale: npm install @distube/ytdl-core youtubei.js');
+  }
   
   return deps;
 }
