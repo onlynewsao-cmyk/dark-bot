@@ -67,7 +67,11 @@ function checkDownloadDeps() {
   return deps;
 }
 
-setTimeout(() => checkDownloadDeps(), 2000);
+setTimeout(() => {
+  checkDownloadDeps();
+  // Auto-update yt-dlp se estiver instalado (resolve problemas de decipher)
+  if (ytdlpBin()) updateYtdlp();
+}, 2000);
 
 // ─── ffmpeg ──────────────────────────────────────────────────
 let _ffmpeg = null;
@@ -133,6 +137,24 @@ function ytdlpBin() {
   
   _ytdlp = null;
   return null;
+}
+
+// ─── Auto-update yt-dlp se estiver instalado ─────────────────
+async function updateYtdlp() {
+  const bin = ytdlpBin();
+  if (!bin) return false;
+  
+  try {
+    console.log('[YTDLP] A verificar actualização do yt-dlp...');
+    const r = spawnSync(bin, ['-U'], { timeout: 30000, stdio: 'pipe' });
+    if (r.status === 0) {
+      console.log('[YTDLP] yt-dlp actualizado:', r.stdout.toString().trim().slice(-50));
+      return true;
+    }
+  } catch (e) {
+    console.log('[YTDLP] Erro ao actualizar yt-dlp:', e.message?.slice(0, 80));
+  }
+  return false;
 }
 
 // ─── Extrair vídeo ID ────────────────────────────────────────
