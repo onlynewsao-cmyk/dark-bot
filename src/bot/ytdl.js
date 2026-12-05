@@ -2,11 +2,11 @@
  * DARK BOT v7.3 — YT Download Engine v13.26
  * ─────────────────────────────────────────────────────────────
  * Estratégia multi-fallback ROBUSTA:
- *  1. @distube/ytdl-core (stream directo via npm)
- *  2. youtubei.js (stream directo via npm)
- *  3. yt-dlp local (se instalado)
- *  4. SystemZone API (quando disponível)
- *  5. Piped API (último recurso)
+ *  1. yt-dlp local (mais fiável)
+ *  2. @distube/ytdl-core (npm)
+ *  3. youtubei.js (npm)
+ *  4. SystemZone API
+ *  5. Piped API
  * 
  * Áudio: baixa M4A/MP4 → extrai MP3 com ffmpeg-static
  * Vídeo: baixa MP4 directo
@@ -18,7 +18,6 @@ const fs         = require('fs');
 const os         = require('os');
 const { spawnSync, spawn } = require('child_process');
 const execFileAsync = require('util').promisify(require('child_process').execFile);
-const yts        = require('yt-search');
 
 const SZ_URL = (process.env.SYSTEMZONE_API_URL || 'https://systemzone.store').replace(/\/$/, '');
 const SZ_KEY = process.env.SYSTEMZONE_API_KEY || 'freekey';
@@ -64,11 +63,6 @@ function checkDownloadDeps() {
   console.log(`[YTDLP] youtubei.js:  ${deps.youtubei}`);
   console.log(`[YTDLP] SystemZone:   ${deps.systemZone}`);
   console.log('[YTDLP] ═══════════════════════════════════════');
-  
-  if (deps.ytdlCore.startsWith('❌') && deps.youtubei.startsWith('❌') && deps.ytdlp.startsWith('❌')) {
-    console.error('[YTDLP] ⚠️ NENHUM motor de download disponível!');
-    console.error('[YTDLP] Instale: npm install @distube/ytdl-core youtubei.js');
-  }
   
   return deps;
 }
@@ -141,142 +135,90 @@ function ytdlpBin() {
   return null;
 }
 
-// ─── Extrair vídeo info ──────────────────────────────────────
-async function getVideoInfo(videoId) {
-  // Tentar @distube/ytdl-core
-  try {
-    const ytdl = require('@distube/ytdl-core');
-    const info = await ytdl.getInfo(videoId);
-    return { source: 'ytdl-core', info };
-  } catch (e) {
-    console.log('[YTDLP] ytdl-core falhou:', e.message.slice(0, 80));
-  }
-  
-  // Tentar youtubei.js
-  try {
-    const { Innertube } = require('youtubei.js');
-    const yt = await Innertube.create();
-    const info = await yt.getBasicInfo(videoId);
-    return { source: 'youtubei.js', info };
-  } catch (e) {
-    console.log('[YTDLP] youtubei.js falhou:', e.message.slice(0, 80));
-  }
-  
-  // Tentar yt-dlp
-  const ytdlp = ytdlpBin();
-  if (ytdlp) {
-    try {
-      const { stdout } = await execFileAsync(ytdlp, [
-        '-j',
-        `https://www.youtube.com/watch?v=${videoId}`,
-        '--no-warnings'
-      ], { timeout: 30000, maxBuffer: 50 * 1024 * 1024 });
-      
-      const info = JSON.parse(stdout);
-      return { source: 'yt-dlp', info };
-    } catch (e) {
-      console.log('[YTDLP] yt-dlp falhou:', e.message.slice(0, 80));
-    }
-  }
-  
-  throw new Error('Todos os motores de download falharam. Verifique as dependências.');
+// ─── Extrair vídeo ID ────────────────────────────────────────
+function extractVideoId(url) {
+  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return match ? match[1] : null;
 }
 
-// ─── Baixar áudio ────────────────────────────────────────────
-async function getAudio(videoUrl, quality = '128k') {
-  const videoId = extractVideoId(videoUrl);
-  if (!videoId) throw new Error('URL de YouTube inválida');
+// ─── Baixar áudio com yt-dlp ────────────────────────────────
+async function getAudioWithYtdlp(videoUrl) {
+  const tmpFile = path.join(os.tmpdir(), `ytdlp-${Date.now()}-${Math.random().toString(36).slice(2)}.m4a`);
   
-  console.log(`[YTDLP] A baixar áudio: ${videoId} (${quality})`);
+  console.log('[YTDLP] A usar yt-dlp...');
   
-  const { source, info } = await getVideoInfo(videoId);
-  console.log(`[YTDLP] Motor: ${source}`);
-  
-  let audioStream = null;
-  let duration = 0;
-  
-  if (source === 'ytdl-core') {
-    // @distube/ytdl-core
-    const ytdl = require('@distube/ytdl-core');
-    const audioFormats = ytdl.filterFormats(info.formats, 'audioonly');
-    
-    if (audioFormats.length === 0) {
-      throw new Error('Nenhum formato de áudio disponível');
-    }
-    
-    // Ordenar por bitrate
-    audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-    const format = audioFormats[0];
-    
-    duration = parseInt(info.videoDetails.lengthSeconds) || 0;
-    if (duration > MAX_SEC) {
-      throw new Error(`Vídeo muito longo: ${Math.floor(duration / 60)}:${(duration % 60).toString().padStart(2, '0')} (máx: ${Math.floor(MAX_SEC / 60)} min)`);
-    }
-    
-    audioStream = ytdl.downloadFromInfo(info, { format });
-    
-  } else if (source === 'youtubei.js') {
-    // youtubei.js
-    duration = parseInt(info.streaming_data?.adaptive_formats?.[0]?.duration?.seconds) || 0;
-    
-    if (duration > MAX_SEC) {
-      throw new Error(`Vídeo muito longo: ${Math.floor(duration / 60)}:${(duration % 60).toString().padStart(2, '0')} (máx: ${Math.floor(MAX_SEC / 60)} min)`);
-    }
-    
-    const audioFormats = info.streaming_data?.adaptive_formats?.filter(f => f.has_audio && !f.has_video) || [];
-    audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
-    
-    if (audioFormats.length === 0) {
-      throw new Error('Nenhum formato de áudio disponível');
-    }
-    
-    const format = audioFormats[0];
-    audioStream = await format.download();
-    
-  } else if (source === 'yt-dlp') {
-    // yt-dlp
-    duration = parseInt(info.duration) || 0;
-    
-    if (duration > MAX_SEC) {
-      throw new Error(`Vídeo muito longo: ${Math.floor(duration / 60)}:${(duration % 60).toString().padStart(2, '0')} (máx: ${Math.floor(MAX_SEC / 60)} min)`);
-    }
-    
-    const tmpFile = path.join(os.tmpdir(), `ytdl-${videoId}-${Date.now()}.m4a`);
-    const ytdlp = ytdlpBin();
-    
-    await execFileAsync(ytdlp, [
+  try {
+    await execFileAsync(ytdlpBin(), [
       '-f', 'bestaudio',
       '-o', tmpFile,
-      `https://www.youtube.com/watch?v=${videoId}`,
       '--no-warnings',
-      '--no-playlist'
-    ], { timeout: 60000 });
+      '--no-playlist',
+      videoUrl
+    ], { timeout: 60000, maxBuffer: 50 * 1024 * 1024 });
     
     if (!fs.existsSync(tmpFile)) {
       throw new Error('yt-dlp não criou o ficheiro');
     }
     
     const buffer = fs.readFileSync(tmpFile);
-    fs.unlinkSync(tmpFile);
+    
+    // Obter metadados
+    const { stdout: metadata } = await execFileAsync(ytdlpBin(), [
+      '-j',
+      '--no-playlist',
+      '--no-warnings',
+      videoUrl
+    ], { timeout: 30000, maxBuffer: 10 * 1024 * 1024 });
+    
+    const info = JSON.parse(metadata);
+    
+    try { fs.unlinkSync(tmpFile); } catch {}
     
     return {
       buffer,
       source: 'yt-dlp',
-      duration,
-      title: info.title,
+      duration: parseInt(info.duration) || 0,
+      title: info.title || 'Unknown',
       thumbnail: info.thumbnail
     };
+    
+  } catch (e) {
+    try { fs.unlinkSync(tmpFile); } catch {}
+    throw e;
+  }
+}
+
+// ─── Baixar áudio com @distube/ytdl-core ────────────────────
+async function getAudioWithYtdlCore(videoId) {
+  console.log('[YTDLP] A usar @distube/ytdl-core...');
+  
+  const ytdl = require('@distube/ytdl-core');
+  const info = await ytdl.getInfo(videoId);
+  
+  const audioFormats = ytdl.filterFormats(info.formats, 'audioonly');
+  
+  if (audioFormats.length === 0) {
+    throw new Error('Nenhum formato de áudio disponível');
   }
   
-  // Stream → Buffer
-  const chunks = [];
-  const maxBytes = 50 * 1024 * 1024; // 50MB
+  audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  const format = audioFormats[0];
   
-  for await (const chunk of audioStream) {
+  const duration = parseInt(info.videoDetails.lengthSeconds) || 0;
+  
+  if (duration > MAX_SEC) {
+    throw new Error(`Vídeo muito longo: ${Math.floor(duration / 60)}:${(duration % 60).toString().padStart(2, '0')}`);
+  }
+  
+  // Download
+  const chunks = [];
+  const stream = ytdl.downloadFromInfo(info, { format });
+  
+  for await (const chunk of stream) {
     chunks.push(chunk);
     const totalSize = chunks.reduce((acc, c) => acc + c.length, 0);
     
-    if (totalSize > maxBytes) {
+    if (totalSize > PIPED_MAX_BYTES) {
       throw new Error('Download excede 50MB');
     }
   }
@@ -285,17 +227,79 @@ async function getAudio(videoUrl, quality = '128k') {
   
   return {
     buffer,
-    source,
+    source: 'ytdl-core',
     duration,
-    title: info.videoDetails?.title || info.title,
-    thumbnail: info.videoDetails?.thumbnails?.[0]?.url || info.thumbnail
+    title: info.videoDetails.title,
+    thumbnail: info.videoDetails.thumbnails?.[0]?.url
   };
 }
 
-// ─── Extrair vídeo ID ────────────────────────────────────────
-function extractVideoId(url) {
-  const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|v\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-  return match ? match[1] : null;
+// ─── Baixar áudio com youtubei.js ───────────────────────────
+async function getAudioWithYoutubei(videoId) {
+  console.log('[YTDLP] A usar youtubei.js...');
+  
+  const { Innertube } = require('youtubei.js');
+  const yt = await Innertube.create();
+  const info = await yt.getBasicInfo(videoId);
+  
+  const audioFormats = info.streaming_data?.adaptive_formats?.filter(f => f.has_audio && !f.has_video) || [];
+  
+  if (audioFormats.length === 0) {
+    throw new Error('Nenhum formato de áudio disponível');
+  }
+  
+  audioFormats.sort((a, b) => (b.bitrate || 0) - (a.bitrate || 0));
+  const format = audioFormats[0];
+  
+  const duration = parseInt(format.duration?.seconds) || 0;
+  
+  if (duration > MAX_SEC) {
+    throw new Error(`Vídeo muito longo: ${Math.floor(duration / 60)}:${(duration % 60).toString().padStart(2, '0')}`);
+  }
+  
+  const buffer = await format.download();
+  
+  return {
+    buffer,
+    source: 'youtubei.js',
+    duration,
+    title: info.basic_info?.title || 'Unknown',
+    thumbnail: info.basic_info?.thumbnail?.[0]?.url
+  };
+}
+
+// ─── Baixar áudio principal ─────────────────────────────────
+async function getAudio(videoUrl, quality = '128k') {
+  const videoId = extractVideoId(videoUrl);
+  if (!videoId) throw new Error('URL de YouTube inválida');
+  
+  console.log(`[YTDLP] A baixar áudio: ${videoId} (${quality})`);
+  
+  // 1. yt-dlp (mais fiável)
+  const ytdlp = ytdlpBin();
+  if (ytdlp) {
+    try {
+      return await getAudioWithYtdlp(videoUrl);
+    } catch (e) {
+      console.log('[YTDLP] yt-dlp falhou:', e.message.slice(0, 80));
+    }
+  }
+  
+  // 2. @distube/ytdl-core
+  try {
+    return await getAudioWithYtdlCore(videoId);
+  } catch (e) {
+    console.log('[YTDLP] ytdl-core falhou:', e.message.slice(0, 80));
+  }
+  
+  // 3. youtubei.js
+  try {
+    return await getAudioWithYoutubei(videoId);
+  } catch (e) {
+    console.log('[YTDLP] youtubei.js falhou:', e.message.slice(0, 80));
+  }
+  
+  throw new Error('Todos os motores de download falharam');
 }
 
 // ─── Converter para MP3 ─────────────────────────────────────
@@ -331,25 +335,31 @@ async function toMp3(buffer, bitrate = '128k') {
   }
 }
 
-// ─── Busca ───────────────────────────────────────────────────
+// ─── Busca com yt-search ────────────────────────────────────
 async function ytsearch(query) {
-  const r = await yts(query);
-  return {
-    resultados: r.videos.slice(0, 5).map(v => ({
-      title: v.title,
-      duration: v.timestamp,
-      youtube_url: v.url,
-      thumbnail: v.thumbnail,
-      author: v.author?.name
-    }))
-  };
+  try {
+    const yts = require('yt-search');
+    const r = await yts(query);
+    
+    return {
+      resultados: r.videos.slice(0, 5).map(v => ({
+        title: v.title,
+        duration: v.timestamp,
+        youtube_url: v.url,
+        thumbnail: v.thumbnail,
+        author: v.author?.name
+      }))
+    };
+  } catch (e) {
+    console.error('[YTDLP] yt-search falhou:', e.message);
+    return { resultados: [] };
+  }
 }
 
 module.exports = {
   getAudio,
   toMp3,
   ytsearch,
-  getVideoInfo,
   extractVideoId,
   ffmpegBin,
   ytdlpBin,

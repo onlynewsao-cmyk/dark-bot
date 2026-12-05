@@ -181,7 +181,7 @@
   "author": "Dark Net",
   "license": "MIT",
   "dependencies": {
-    "@distube/ytdl-core": "^4.16.12",
+    "@distube/ytdl-core": "^5.2.2",
     "@google/generative-ai": "^0.21.0",
     "@whiskeysockets/baileys": "7.0.0-rc14",
     "axios": "^1.7.9",
