@@ -287,8 +287,16 @@ async function fetchPipedBuffer(streamUrl, maxBytes = PIPED_MAX_BYTES, timeoutMs
 
 async function pipedDownload(videoId, audioOnly = true, maxHeight = 720) {
   if (!/^[\w-]{11}$/.test(String(videoId || ''))) throw new Error('Piped requer ID YouTube válido');
-  const data = await fetchJson(`${PIPED_API_URL}/streams/${encodeURIComponent(videoId)}`, 8000);
-  const stream = selectPipedStream(data, audioOnly, maxHeight);
+  // v13.27: a instância devolve respostas variáveis (por vezes sem streams
+  // seleccionáveis). Uma segunda tentativa curta apanha o vazio transitório
+  // sem penalizar o caminho normal.
+  let data = await fetchJson(`${PIPED_API_URL}/streams/${encodeURIComponent(videoId)}`, 8000);
+  let stream = selectPipedStream(data, audioOnly, maxHeight);
+  if (!stream) {
+    await new Promise(r => setTimeout(r, 800));
+    data = await fetchJson(`${PIPED_API_URL}/streams/${encodeURIComponent(videoId)}`, 8000);
+    stream = selectPipedStream(data, audioOnly, maxHeight);
+  }
   if (!stream) throw new Error('Piped não disponibilizou MP4 com áudio');
   if (Number(stream.contentLength || 0) > PIPED_MAX_BYTES) throw new Error('Piped mídia excede 50 MB');
   const buffer = await fetchPipedBuffer(stream.url);
@@ -446,8 +454,44 @@ async function ytdlpDownload(videoUrl, audioOnly = true, quality = '128k', maxHe
 // ═══════════════════════════════════════════════════════════════
 // MÉTODO 2: @distube/ytdl-core stream
 // ═══════════════════════════════════════════════════════════════
+// v13.27 FIX: o @distube/ytdl-core ^5.x (instalado via package.json)
+// É UMA REESCRITA — o export raiz já não tem `getInfo` (a API passou
+// a ser `new Ytdl().getInfo()`). O código antigo chamava
+// `ytdl.getInfo()` e falhava SEMPRE com "getInfo is not a function",
+// deixando este motor morto na produção (um dos motivos de o !play
+// não entregar áudio). Agora deteta a versão e usa o API correcto.
 async function distubeDlAudio(videoUrl) {
   const ytdl = require('@distube/ytdl-core');
+
+  // ── v5+ (API de classe) ─────────────────────────────────────
+  if (typeof ytdl.getInfo !== 'function') {
+    if (typeof ytdl.Ytdl !== 'function') throw new Error('ytdl-core sem API reconhecida');
+    const yt = new ytdl.Ytdl();
+    const info = await yt.getInfo(videoUrl);
+    const audio = (info.formats || []).filter(f => f.hasAudio && !f.hasVideo && f.url);
+    if (!audio.length) throw new Error('Nenhum formato de áudio disponível');
+    audio.sort((a, b) => (b.audioBitrate || 0) - (a.audioBitrate || 0));
+
+    const stream = yt.download(info, {
+      ...(ytdl.Quality?.HighestAudio ? { quality: ytdl.Quality.HighestAudio } : {}),
+      filter: { hasAudio: true, hasVideo: false },
+    });
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of stream) {
+      chunks.push(chunk);
+      total += chunk.length;
+      if (total > 50 * 1024 * 1024) {
+        try { stream.destroy?.(); } catch {}
+        break;
+      }
+    }
+    const buf = Buffer.concat(chunks, total);
+    if (!buf || buf.length < 1024) throw new Error('stream de áudio vazio');
+    return { buf, fmt: audio[0] };
+  }
+
+  // ── v4 clássico (API de função) ─────────────────────────────
   const info = await ytdl.getInfo(videoUrl, {
     requestOptions: {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept-Language': 'pt-BR,pt;q=0.9' },
@@ -490,14 +534,23 @@ async function youtubeijsStream(videoId, audioOnly = true) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// MÉTODO 4: Loader.to (serviço externo — funciona em qualquer lado)
+// MÉTODO 4: Loader.to (legado → video-download-api.com)
 // ═══════════════════════════════════════════════════════════════
 const LOADER_TO = 'https://loader.to';
 const LOADER_PROGRESS = 'https://lto2.affadaffa.com/api/progress';
+// v13.27: o Loader.to passou a exigir API key paga (403 api_key_required
+// em 2026-12). Sem chave, o pedido morre ao fim de ~0,7 s — poupa-se a
+// tentativa. Com LOADER_TO_API_KEY/SAVENOW_API_KEY, o fluxo antigo de
+// polling continua a funcionar (apikey é o parâmetro aceite pela API).
+const LOADER_API_KEY = process.env.LOADER_TO_API_KEY
+  || process.env.SAVENOW_API_KEY
+  || process.env.VIDEO_DOWNLOAD_API_KEY
+  || '';
 
 async function loaderDownload(videoUrl, format = 'mp3') {
+  if (!LOADER_API_KEY) throw new Error('sem API key (LOADER_TO_API_KEY) — Loader.to desactivado');
   // 1. Iniciar conversão
-  const startUrl = `${LOADER_TO}/ajax/download.php?format=${format}&url=${encodeURIComponent(videoUrl)}&add_info=1`;
+  const startUrl = `${LOADER_TO}/ajax/download.php?format=${format}&url=${encodeURIComponent(videoUrl)}&add_info=1&apikey=${encodeURIComponent(LOADER_API_KEY)}`;
   const startResp = await fetchJson(startUrl, 30000);
 
   if (!startResp?.id) throw new Error('Loader.to: sem task ID');
@@ -755,4 +808,6 @@ async function searchVideoList(query, limit = 8) {
 module.exports = {
   getAudio, getVideo, search, searchVideo, searchVideoList,
   extractAudioFromBuffer, normalizeVideoHeight, actualVideoQuality,
+  // v13.27: exportado para teste/diagnóstico do motor ytdl-core directamente
+  distubeDlAudio,
 };

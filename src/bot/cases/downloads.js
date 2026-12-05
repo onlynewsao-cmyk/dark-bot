@@ -312,8 +312,15 @@ async function runPlaySearch({ sock, m, msg, ctx, text, prefix, command }, resul
         await enviarAudioResultado(sock, m.chat, msg, video, Q.audio);
       } catch (audioError) {
         audioFailed = true;
-        logMusic(sock, 'error', `[PLAY AUDIO] falha final jid=${m.chat}: ${String(audioError.message || '').slice(0, 100)}`);
-        await m.reply('⚠️ O card de vídeo foi enviado, mas não consegui entregar o áudio desta vez.');
+        // Log completo no Console Live do dashboard para diagnosticar QUAL
+        // motor falhou (Piped/yt-dlp/ytdl-core/…) sem ter de adivinhar.
+        logMusic(sock, 'error', `[PLAY AUDIO] falha final jid=${m.chat}: ${String(audioError.message || '').slice(0, 400)}`);
+        const bloqueado = /bloqueou o IP|sign in to confirm|not a bot/i.test(String(audioError.message || ''));
+        await m.reply(
+          '⚠️ O card de vídeo foi enviado, mas não consegui entregar o áudio desta vez.'
+          + (bloqueado ? '\n🤖 O YouTube bloqueou o download deste IP agora — tenta daqui a uns minutos.' : '')
+          + '\n↻ Envia o comando outra vez; se persistir, usa o botão 🎬 Vídeo.'
+        );
       }
     } else {
       await enviarCardPlay(sock, m, msg, video, prefix, Q, bodyExtra, footer);
