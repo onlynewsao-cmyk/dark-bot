@@ -9,7 +9,8 @@
  * 1. sunodl CLI (se instalado) — desencripta áudio AES-GCM
  * 2. CDN directa (músicas antigas)
  * 3. API interna do Suno
- * 4. Serviços de terceiros
+ * 
+ * Conversão automática: M4A → MP3 192kbps
  */
 
 'use strict';
@@ -71,16 +72,53 @@ module.exports = function (registerCase) {
   }
 
   /**
+   * Converte M4A → MP3 usando ffmpeg-static
+   */
+  async function convertToMp3(inputPath, outputPath) {
+    return new Promise((resolve, reject) => {
+      let ffmpegPath;
+      try {
+        ffmpegPath = require('ffmpeg-static');
+      } catch (e) {
+        return reject(new Error('ffmpeg-static não instalado'));
+      }
+      
+      const proc = spawn(ffmpegPath, [
+        '-i', inputPath,
+        '-vn',                    // Sem vídeo
+        '-ab', '192k',            // 192 kbps
+        '-ar', '48000',           // 48 kHz (manter qualidade)
+        '-y',                     // Sobrescrever
+        outputPath
+      ], { timeout: 30000 });
+      
+      let stderr = '';
+      proc.stderr.on('data', (data) => { stderr += data.toString(); });
+      
+      proc.on('close', (code) => {
+        if (code === 0 && fs.existsSync(outputPath)) {
+          console.log(`[SUNO] Conversão OK: ${outputPath}`);
+          resolve(outputPath);
+        } else {
+          reject(new Error(`ffmpeg exit ${code}: ${stderr.slice(0, 200)}`));
+        }
+      });
+      
+      proc.on('error', (err) => reject(err));
+    });
+  }
+
+  /**
    * Método 1: Usar sunodl CLI (desencripta áudio)
    */
   async function trySunodl(clipId) {
     return new Promise((resolve, reject) => {
       const tmpDir = os.tmpdir();
-      const outFile = path.join(tmpDir, `suno-\${clipId}.m4a`);
+      const outFile = path.join(tmpDir, `suno-${clipId}.m4a`);
       
       // Caminho directo para o wrapper JS do sunodl
-      const sunodlPath = path.join(__dirname, '..', '..', 'node_modules', 'sunodl', 'bin', 'sunodl.js');
-      const nodePath = process.execPath; // Node actual
+      const sunodlPath = path.join(process.cwd(), 'node_modules', 'sunodl', 'bin', 'sunodl.js');
+      const nodePath = process.execPath;
       
       console.log(`[SUNO] Tentando sunodl CLI...`);
       
@@ -97,9 +135,8 @@ module.exports = function (registerCase) {
       proc.on('close', (code) => {
         if (code === 0 && fs.existsSync(outFile)) {
           const buffer = fs.readFileSync(outFile);
-          fs.unlinkSync(outFile); // Limpar
           console.log(`[SUNO] sunodl OK: ${buffer.length} bytes`);
-          resolve({ buffer, source: 'sunodl', url: outFile });
+          resolve({ buffer, source: 'sunodl', url: outFile, ext: 'm4a' });
         } else {
           console.log(`[SUNO] sunodl falhou: code=${code}, stderr=${stderr.slice(0, 200)}`);
           resolve(null);
@@ -139,7 +176,8 @@ module.exports = function (registerCase) {
               headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
             });
             const buffer = Buffer.from(await audioResp.arrayBuffer());
-            return { buffer, source: 'cdn', url: cdnUrl };
+            const ext = cdnUrl.endsWith('.mp3') ? 'mp3' : 'm4a';
+            return { buffer, source: 'cdn', url: cdnUrl, ext };
           }
         }
       } catch (e) {
@@ -209,7 +247,7 @@ module.exports = function (registerCase) {
       const decrypted = Buffer.concat([decipher.update(encrypted), decipher.final()]);
       
       console.log(`[SUNO] Desencriptado: ${decrypted.length} bytes`);
-      return { buffer: decrypted, source: 'encrypted', url: audioUrl };
+      return { buffer: decrypted, source: 'encrypted', url: audioUrl, ext: 'm4a' };
       
     } catch (e) {
       console.log('[SUNO] Erro em tryEncryptedApi:', e.message);
@@ -249,9 +287,9 @@ module.exports = function (registerCase) {
         '🔗 *Exemplos:*\n' +
         '• `!suno https://suno.com/s/abc123`\n' +
         '• `!suno https://suno.com/song/uuid-aqui`\n\n' +
-        '💡 *Requer:*\n' +
-        '• sunodl instalado: `npm i -g sunodl`\n' +
-        '• Ou ffmpeg para conversão'
+        '💡 *Conversão automática:*\n' +
+        '• M4A → MP3 192kbps\n' +
+        '• Requer: ffmpeg-static (já incluído)'
       );
     }
     
@@ -271,6 +309,33 @@ module.exports = function (registerCase) {
         downloadSunoAudio(clipId)
       ]);
       
+      // Converter M4A → MP3 se necessário
+      let finalBuffer = audio.buffer;
+      let finalMime = 'audio/mpeg';
+      
+      if (audio.ext === 'm4a') {
+        a.reply('🔄 A converter para MP3...');
+        const tmpM4a = path.join(os.tmpdir(), `suno-convert-${clipId}.m4a`);
+        const tmpMp3 = path.join(os.tmpdir(), `suno-convert-${clipId}.mp3`);
+        
+        try {
+          fs.writeFileSync(tmpM4a, audio.buffer);
+          await convertToMp3(tmpM4a, tmpMp3);
+          finalBuffer = fs.readFileSync(tmpMp3);
+          finalMime = 'audio/mpeg';
+          
+          // Limpar ficheiros temporários
+          try { fs.unlinkSync(tmpM4a); } catch {}
+          try { fs.unlinkSync(tmpMp3); } catch {}
+          
+          console.log(`[SUNO] Convertido M4A→MP3: ${audio.buffer.length} → ${finalBuffer.length} bytes`);
+        } catch (e) {
+          console.log(`[SUNO] Conversão falhou: ${e.message}`);
+          // Manter M4A original
+          finalMime = 'audio/mp4';
+        }
+      }
+      
       // Baixar capa
       let coverBuffer = null;
       if (metadata.imageUrl) {
@@ -287,11 +352,9 @@ module.exports = function (registerCase) {
       }
       
       // Enviar áudio
-      const audioMime = audio.url.includes('.m4a') ? 'audio/mp4' : 'audio/mpeg';
-      
       await a.sock.sendMessage(a.chat, {
-        audio: audio.buffer,
-        mimetype: audioMime,
+        audio: finalBuffer,
+        mimetype: finalMime,
         ptt: false,
         contextInfo: {
           externalAdReply: {
