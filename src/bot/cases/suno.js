@@ -231,25 +231,37 @@ module.exports = function (registerCase) {
         } catch {}
       }
 
-      // 5. Enviar áudio — MESMO PADRÃO do sendAudioCard do downloads.js
-      const fileName = `${metadata.title.replace(/[/\\?%*:|"<>\n]/g, '-').slice(0, 60)}.mp3`;
+      // 5. Enviar áudio — padrão robusto com múltiplos fallbacks
+      const safeTitle = metadata.title.replace(/[/\\?%*:|"<>\n]/g, '-').slice(0, 60);
+      const fileName = `${safeTitle}.mp3`;
+
+      const tryAudio = async () => sock.sendMessage(from, {
+        audio: finalBuffer, mimetype: finalMime, fileName, ptt: false,
+      }, { quoted: msg });
+
+      const tryDoc = async (mime) => sock.sendMessage(from, {
+        document: finalBuffer, mimetype: mime, fileName,
+        caption: `🎵 ${metadata.title}\n👤 ${metadata.artist}`,
+      }, { quoted: msg });
 
       try {
-        await sock.sendMessage(from, {
-          audio: finalBuffer,
-          mimetype: finalMime,
-          fileName,
-          ptt: false,
-        }, { quoted: msg });
-        console.log('[SUNO] áudio enviado com sucesso');
+        await tryAudio();
+        console.log('[SUNO] áudio inline enviado');
       } catch (audioErr) {
-        console.warn('[SUNO] áudio falhou, fallback documento:', audioErr.message?.slice(0, 80));
-        await sock.sendMessage(from, {
-          document: finalBuffer,
-          mimetype: finalMime,
-          fileName,
-          caption: `🎵 ${metadata.title}\n👤 ${metadata.artist}`,
-        }, { quoted: msg });
+        console.warn('[SUNO] áudio falhou:', audioErr.message?.slice(0, 80));
+        try {
+          await tryDoc(finalMime);
+          console.log('[SUNO] entregue como documento');
+        } catch (docErr) {
+          console.warn('[SUNO] documento falhou:', docErr.message?.slice(0, 60));
+          try {
+            await tryDoc('application/octet-stream');
+            console.log('[SUNO] entregue como octet-stream');
+          } catch (octErr) {
+            console.error('[SUNO] octet-stream falhou:', octErr.message?.slice(0, 60));
+            throw new Error('não foi possível entregar a mídia');
+          }
+        }
       }
 
       // 6. Capa separada

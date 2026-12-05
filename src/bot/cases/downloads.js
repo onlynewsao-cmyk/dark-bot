@@ -59,51 +59,90 @@ async function sendAudioCard(sock, jid, quoted, r) {
   }
 
   const mime = mediaHandler.audioMimeFromBytes?.(audioBuffer, declaredMime) || declaredMime;
+  console.log(`[MUSIC-SEND] mime detectado: ${mime}`);
 
-  // v13.26 FIX: WhatsApp não suporta WebM/Opus/OGG para reprodução inline.
-  // Converter para MP3 se for formato não suportado.
+  // v13.26 FIX: WhatsApp NAO suporta WebM/Opus/OGG para reproducao inline.
+  // Converter para MP3. Se falhar, enviar como documento.
   let finalBuffer = audioBuffer;
   let finalMime = mime;
+  let forceDocument = false;
   
-  if (mime.includes('webm') || mime.includes('ogg')) {
+  const needsConversion = mime.includes('webm') || mime.includes('ogg') || mime.includes('opus');
+  
+  if (needsConversion) {
+    console.log(`[MUSIC-SEND] formato ${mime} requer conversao -> MP3`);
     try {
       const ytdl = require('../ytdl');
       const mp3 = await ytdl.toMp3(audioBuffer, '128k');
       if (mp3 && mp3.length > 10000) {
         finalBuffer = mp3;
         finalMime = 'audio/mpeg';
-        console.log(`[MUSIC-SEND] convertido ${mime} → MP3 (${mp3.length} bytes)`);
+        console.log(`[MUSIC-SEND] convertido -> MP3 ${mp3.length} bytes`);
+      } else {
+        console.warn('[MUSIC-SEND] conversao retornou buffer pequeno, enviar como documento');
+        forceDocument = true;
       }
     } catch (convErr) {
-      console.warn('[MUSIC-SEND] conversão falhou:', convErr.message?.slice(0, 60));
+      console.error('[MUSIC-SEND] conversao falhou:', convErr.message?.slice(0, 120));
+      forceDocument = true;
     }
   }
-  const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : mime.includes('wav') ? 'wav' : 'mp3';
-  const fileName = `${title.replace(/[/\\?%*:|"<>]/g, '-').slice(0, 60)}.${ext}`;
-  const details = `jid=${jid} bytes=${finalBuffer.length} mime=${finalMime} source=${r.source || r.quality || 'desconhecida'}`;
-  logMusic(sock, 'info', `[MUSIC-SEND] pronto ${details}`);
+
+  // Extensao baseada no MIME FINAL
+  const ext = finalMime.includes('mp4') ? 'm4a' : 'mp3';
+  const safeTitle = title.replace(/[/\\?%*:|"<>]/g, '-').slice(0, 60);
+  const fileName = `${safeTitle}.${ext}`;
+
+  const details = `${fileName} | ${(finalBuffer.length / 1024).toFixed(0)} KB | ${finalMime} | source=${r.source || 'unknown'}`;
+  logMusic(sock, 'info', `[MUSIC-SEND] pronto: ${details}`);
+
+  const trySendAsAudio = async () => {
+    return sock.sendMessage(jid, {
+      audio: finalBuffer,
+      mimetype: finalMime,
+      fileName,
+      ptt: false,
+    }, { quoted });
+  };
+
+  const trySendAsDocument = async (mimetype) => {
+    return sock.sendMessage(jid, {
+      document: finalBuffer,
+      mimetype: mimetype || finalMime,
+      fileName,
+      caption: `🎵 ${title}`,
+    }, { quoted });
+  };
 
   try {
-    const result = await sock.sendMessage(jid, { audio: finalBuffer, mimetype: finalMime, fileName, ptt: false }, { quoted });
-    logMusic(sock, 'success', `[MUSIC-SEND] entregue como áudio ${details}`);
-    return result;
-  } catch (audioSendError) {
-    // O upload de áudio é recusado ocasionalmente por clientes/servidores que
-    // aceitam o mesmo byte como ficheiro. Entregar como documento é preferível
-    // a mostrar sucesso no card sem nenhuma música chegar ao utilizador.
-    logMusic(sock, 'warn', `[MUSIC-SEND] áudio recusado; fallback documento jid=${jid} erro=${String(audioSendError.message || '').slice(0, 90)}`);
-    try {
-      const result = await sock.sendMessage(jid, {
-        document: finalBuffer,
-        mimetype: finalMime,
-        fileName,
-        caption: `🎵 ${title}\n📎 Enviado como ficheiro para garantir a entrega.`,
-      }, { quoted });
-      logMusic(sock, 'success', `[MUSIC-SEND] entregue como documento ${details}`);
+    if (forceDocument) {
+      console.log('[MUSIC-SEND] a enviar como documento (conversao falhou)');
+      const result = await trySendAsDocument('audio/mpeg');
+      logMusic(sock, 'success', `[MUSIC-SEND] entregue como documento: ${details}`);
       return result;
-    } catch (documentSendError) {
-      logMusic(sock, 'error', `[MUSIC-SEND] documento também falhou jid=${jid} erro=${String(documentSendError.message || '').slice(0, 90)}`);
-      throw documentSendError;
+    }
+
+    const result = await trySendAsAudio();
+    logMusic(sock, 'success', `[MUSIC-SEND] audio inline entregue: ${details}`);
+    return result;
+  } catch (audioErr) {
+    console.warn(`[MUSIC-SEND] audio inline falhou: ${audioErr.message?.slice(0, 100)}`);
+
+    try {
+      const result = await trySendAsDocument();
+      logMusic(sock, 'success', `[MUSIC-SEND] entregue como documento: ${details}`);
+      return result;
+    } catch (docErr) {
+      console.warn(`[MUSIC-SEND] documento falhou: ${docErr.message?.slice(0, 80)}`);
+
+      try {
+        const result = await trySendAsDocument('application/octet-stream');
+        logMusic(sock, 'success', `[MUSIC-SEND] entregue como octet-stream: ${details}`);
+        return result;
+      } catch (octErr) {
+        console.error(`[MUSIC-SEND] octet-stream falhou: ${octErr.message?.slice(0, 80)}`);
+        throw new Error('não foi possível entregar a mídia');
+      }
     }
   }
 }

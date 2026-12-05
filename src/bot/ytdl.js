@@ -77,32 +77,60 @@ let _ffmpeg = null;
 function ffmpegBin() {
   if (_ffmpeg) return _ffmpeg;
   
+  // 1. Sistema (Dockerfile: apt install ffmpeg)
   for (const p of ['/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
     try { 
-      if (fs.existsSync(p) && spawnSync(p, ['-version'], { timeout: 3000, stdio: 'pipe' }).status === 0) { 
-        _ffmpeg = p; 
-        return p; 
-      } 
-    } catch {}
+      if (fs.existsSync(p)) {
+        const r = spawnSync(p, ['-version'], { timeout: 3000, stdio: 'pipe' });
+        if (r.status === 0) {
+          _ffmpeg = p;
+          console.log(`[FFMPEG] encontrado em ${p}`);
+          return p;
+        }
+        console.log(`[FFMPEG] ${p} existe mas falhou: status=${r.status}`);
+      }
+    } catch (e) {
+      console.log(`[FFMPEG] erro a testar ${p}:`, e.message?.slice(0, 60));
+    }
   }
   
+  // 2. ffmpeg-static (npm)
   try { 
     const st = require('ffmpeg-static'); 
-    if (st && fs.existsSync(st)) { 
-      _ffmpeg = st; 
-      return st; 
-    } 
-  } catch {}
+    if (st) {
+      console.log(`[FFMPEG] ffmpeg-static path: ${st}`);
+      if (fs.existsSync(st)) {
+        const r = spawnSync(st, ['-version'], { timeout: 3000, stdio: 'pipe' });
+        if (r.status === 0) {
+          _ffmpeg = st;
+          console.log(`[FFMPEG] ffmpeg-static funciona`);
+          return st;
+        }
+        console.log(`[FFMPEG] ffmpeg-static binário falhou: status=${r.status}`);
+      } else {
+        console.log(`[FFMPEG] ffmpeg-static ficheiro não existe`);
+      }
+    }
+  } catch (e) {
+    console.log(`[FFMPEG] ffmpeg-static não disponível:`, e.code || e.message?.slice(0, 60));
+  }
   
+  // 3. PATH
   try { 
-    if (spawnSync('ffmpeg', ['-version'], { timeout: 3000, stdio: 'pipe' }).status === 0) { 
+    const r = spawnSync('ffmpeg', ['-version'], { timeout: 3000, stdio: 'pipe' });
+    if (r.status === 0) { 
       _ffmpeg = 'ffmpeg'; 
-      return _ffmpeg; 
-    } 
-  } catch {}
-  
-  _ffmpeg = 'ffmpeg';
-  return _ffmpeg;
+      console.log(`[FFMPEG] encontrado no PATH`);
+      return 'ffmpeg'; 
+    }
+    console.log(`[FFMPEG] PATH ffmpeg falhou: status=${r.status}`);
+  } catch (e) {
+    console.log(`[FFMPEG] PATH ffmpeg erro:`, e.message?.slice(0, 60));
+  }
+
+  console.error('[FFMPEG] ❌ NENHUM ffmpeg encontrado! O bot não consegue converter áudio.');
+  _ffmpeg = 'ffmpeg'; // fallback para mensagem de erro clara
+  return 'ffmpeg';
 }
 
 // ─── yt-dlp ──────────────────────────────────────────────────
@@ -327,25 +355,29 @@ async function getAudio(videoUrl, quality = '128k') {
 
 // ─── Converter para MP3 ─────────────────────────────────────
 async function toMp3(buffer, bitrate = '128k') {
+  const ffmpeg = ffmpegBin();
+  console.log(`[TO_MP3] a usar ffmpeg: ${ffmpeg} | input: ${buffer.length} bytes | bitrate: ${bitrate}`);
+  
   const tmpIn = path.join(os.tmpdir(), `ytdl-in-${Date.now()}.m4a`);
   const tmpOut = path.join(os.tmpdir(), `ytdl-out-${Date.now()}.mp3`);
   
   fs.writeFileSync(tmpIn, buffer);
   
   try {
-    await execFileAsync(ffmpegBin(), [
+    const { stdout, stderr } = await execFileAsync(ffmpeg, [
       '-i', tmpIn,
       '-vn',
       '-ab', bitrate,
       '-y',
       tmpOut
-    ], { timeout: 30000 });
+    ], { timeout: 30000, maxBuffer: 10 * 1024 * 1024 });
     
     if (!fs.existsSync(tmpOut)) {
-      throw new Error('ffmpeg não criou o MP3');
+      throw new Error(`ffmpeg não criou o MP3 (stderr: ${stderr?.slice(0, 200) || 'vazio'})`);
     }
     
     const mp3Buffer = fs.readFileSync(tmpOut);
+    console.log(`[TO_MP3] OK → ${mp3Buffer.length} bytes`);
     
     try { fs.unlinkSync(tmpIn); } catch {}
     try { fs.unlinkSync(tmpOut); } catch {}
