@@ -9,7 +9,6 @@ const {
   default: makeWASocket,
   useMultiFileAuthState,
   DisconnectReason,
-  fetchLatestBaileysVersion,
   Browsers,
   makeCacheableSignalKeyStore,
   delay,
@@ -22,6 +21,7 @@ const QRCode = require('qrcode');
 const { useMongoAuthState } = require('./mongoAuthState');
 const mongoose = require('mongoose');
 const { withTimeoutCleanup } = require('./waTimeout');
+const { resolveWaVersion, invalidateWaVersion } = require('./waVersion');
 
 const config          = require('../config');
 const messageListener = require('./messageListener');
@@ -76,28 +76,8 @@ let _attempt = 0;
 const nextDelay = () => BACKOFF[Math.min(_attempt++, BACKOFF.length - 1)];
 const resetDelay = () => { _attempt = 0; };
 
-// ── Versão do WhatsApp Web ───────────────────────────────────
-// v7.18: o pair code é sensível à versão. WhatsApp rejeita versões
-// antigas: a notificação não cai e o código não conecta ("sem ligação").
-// Fallback fixo + fetch com cache (o código antigo lia a resposta
-// errada — `Array.isArray` — e nunca usava a versão nova).
-const WA_VERSION_FALLBACK = [2, 3000, 1043857760];
-let _waVersionCache = null;
-let _waVersionTs = 0;
-async function _resolverWaVersion(log) {
-  if (_waVersionCache && Date.now() - _waVersionTs < 6 * 60 * 60 * 1000) return _waVersionCache;
-  try {
-    const latest = await withTimeoutCleanup(fetchLatestBaileysVersion(), 4000, 'timeout');
-    if (latest && Array.isArray(latest.version) && latest.version.length === 3) {
-      _waVersionCache = latest.version;
-      _waVersionTs = Date.now();
-      return _waVersionCache;
-    }
-  } catch (e) {
-    if (log) log('warn', `Versão WA não verificada (${e?.message?.slice(0, 40)}), uso fallback`);
-  }
-  return WA_VERSION_FALLBACK;
-}
+// A versão WA Web é resolvida via sw.js pelo helper waVersion.js; a versão
+// embutida no Baileys pode ficar obsoleta e provocar close 405 em produção.
 
 class WhatsAppBot {
   constructor() {
@@ -397,7 +377,7 @@ class WhatsAppBot {
 
       // Versão estável recomendada (WhatsApp Web fix)
       // v7.18: versão fresca (cache 6h) — versão velha quebra o pair code
-      const version = await _resolverWaVersion((l, m) => this.log(l, m));
+      const version = await resolveWaVersion((l, m) => this.log(l, m));
       this.log('info', `📱 WA Version: [${version.join(', ')}]`);
       const logger = pino({ level: 'silent' });
 
@@ -519,6 +499,11 @@ class WhatsAppBot {
           const code   = lastDisconnect?.error?.output?.statusCode;
           const reason = lastDisconnect?.error?.message || '?';
           const isLoggedOut = code === DisconnectReason.loggedOut || code === 401;
+          if (code === 405) {
+            // Não reutilizar por seis horas a revisão que acabou de falhar.
+            invalidateWaVersion();
+            this.log('warn', '405 Connection Failure: cache de versão invalidada; a próxima tentativa consultará o WA Web live.');
+          }
 
           // ── v6.70: CONFLITO DE SESSÃO (440) ────────────────────
           // Duas instâncias com as MESMAS credenciais (ex.: Render +
