@@ -2,7 +2,7 @@
  * Downloader v9 — Delivery Engine simples e funcional (Junho 2026)
  *
  * Regra: poucas fontes, rápidas e testadas.
- * YouTube: SystemZone freekey → yt-dlp fallback local.
+ * YouTube: yt-dlp local + Piped/ytdl-core/youtubei (SystemZone removido).
  * Social: APIs dedicadas que funcionam; sem Cobalt público/loader/keys quebradas.
  */
 const fs = require('fs');
@@ -16,9 +16,7 @@ const execFileAsync = require('util').promisify(require('child_process').execFil
 const yts = require('yt-search');
 const mediaHandler = require('./mediaHandler');
 const {
-  systemZoneYtVideo,
-  systemZoneSoundCloudSearch, systemZoneSoundCloudDownload,
-  systemZoneTwitter,
+  soundcloudSearch,
   tikwmDownload,
   siputzxPinterest, siputzxPinterestSearch,
   fetchMediaBuffer, searchYoutube,
@@ -216,65 +214,24 @@ async function ytdlpVideo(media, height, label, timeoutMs) {
 
 // ==================== DOWNLOAD AUDIO ====================
 async function downloadAudioFile(query, { bitrate = '128k', label = 'áudio', timeoutMs = 180000 } = {}) {
-  try {
-    const z = await systemZoneYtVideo(query);
-    if (z?.url) {
-      assertDurationAllowed(parseDurationToSeconds(z.duration), z.title || String(query));
-      const videoBuffer = await fetchMediaBuffer(z.url, 90000);
-      if (videoBuffer && videoBuffer.length > 4096) {
-        const buffer = await extractAudioFromVideoBuffer(videoBuffer, bitrate);
-        return {
-          title: z.title || String(query),
-          duration: z.duration || '',
-          author: '',
-          thumb: z.thumbnail || '',
-          url: '',
-          buffer,
-          mimetype: 'audio/mpeg',
-          quality: `${label} · SystemKey`,
-          fileName: `${safeTitle(z.title || String(query))}.mp3`,
-        };
-      }
-    }
-  } catch (e) { console.log('[DL-AUDIO] SystemZone falhou:', e.message); }
-  // v7.54: fallback yt-dlp direto (SystemZone com 404) — aceita URL ou termo
+  // Motor local directo (SystemZone removido): URL → yt-dlp; termo → busca YouTube → yt-dlp
   try {
     const mediaUrl = await searchYoutube(query);
-    console.log('[DL-AUDIO] fallback yt-dlp:', mediaUrl);
+    console.log('[DL-AUDIO] yt-dlp:', mediaUrl);
     return await ytdlpAudio({ url: mediaUrl, title: String(query) }, bitrate, label, timeoutMs);
-  } catch (e2) { console.log('[DL-AUDIO] yt-dlp falhou:', e2.message); }
-  throw new Error('❌ Não consegui entregar o áudio agora pela SystemKey. Tente outro termo/link ou verifique SYSTEMZONE_API_KEY.');
+  } catch (e) { console.log('[DL-AUDIO] yt-dlp falhou:', e.message); }
+  throw new Error('❌ Não consegui entregar o áudio agora. Tente outro termo/link.');
 }
 
 // ==================== DOWNLOAD VIDEO ====================
 async function downloadVideoFile(query, { height = 720, label = '720p', timeoutMs = 260000 } = {}) {
-  try {
-    const z = await systemZoneYtVideo(query);
-    if (z?.url) {
-      assertDurationAllowed(parseDurationToSeconds(z.duration), z.title || String(query));
-      const buffer = await fetchMediaBuffer(z.url, 120000);
-      if (buffer && buffer.length > 4096) {
-        return {
-          title: z.title || String(query),
-          duration: z.duration || '',
-          author: '',
-          thumb: z.thumbnail || '',
-          url: '',
-          buffer,
-          mimetype: 'video/mp4',
-          quality: z.quality || `${label} · SystemKey`,
-          fileName: `${safeTitle(z.title || String(query))}.mp4`,
-        };
-      }
-    }
-  } catch (e) { console.log('[DL-VIDEO] SystemZone falhou:', e.message); }
-  // v7.54: fallback yt-dlp direto (SystemZone com 404) — aceita URL ou termo
+  // Motor local directo (SystemZone removido)
   try {
     const mediaUrl = await searchYoutube(query);
-    console.log('[DL-VIDEO] fallback yt-dlp:', mediaUrl);
+    console.log('[DL-VIDEO] yt-dlp:', mediaUrl);
     return await ytdlpVideo({ url: mediaUrl, title: String(query) }, height, label, timeoutMs);
-  } catch (e2) { console.log('[DL-VIDEO] yt-dlp falhou:', e2.message); }
-  throw new Error('❌ Não consegui entregar o vídeo agora pela SystemKey. Tente outro termo/link ou verifique SYSTEMZONE_API_KEY.');
+  } catch (e) { console.log('[DL-VIDEO] yt-dlp falhou:', e.message); }
+  throw new Error('❌ Não consegui entregar o vídeo agora. Tente outro termo/link.');
 }
 
 // ==================== COMANDOS YOUTUBE ====================
@@ -351,9 +308,7 @@ async function facebook(url) {
 
 async function twitter(url) {
   if (!isUrl(url)) throw new Error('❌ Envie link do X/Twitter.');
-  const ztw = await systemZoneTwitter(url);
-  if (ztw?.url) return { url: ztw.url, type: ztw.type, quality: ztw.quality };
-  // Fallback yt-dlp (vídeos públicos do X)
+  // yt-dlp (vídeos públicos do X) — SystemZone removido
   try { return await ytdlpSocialVideo(url, 'Twitter/X HD'); }
   catch (e) { console.log('[TW] yt-dlp falhou:', e.message); }
   throw new Error('❌ Não consegui baixar do X/Twitter.');
@@ -387,23 +342,19 @@ async function spotify(queryOrUrl) {
 }
 
 async function soundcloud(queryOrUrl) {
+  // SystemZone removido: pesquisa via yt-dlp scsearch; download via yt-dlp directo
   if (!isUrl(queryOrUrl)) {
-    const found = await systemZoneSoundCloudSearch(queryOrUrl);
+    const found = await soundcloudSearch(queryOrUrl);
     const first = found?.[0];
     if (first?.sc_url || first?.url) queryOrUrl = first.sc_url || first.url;
-  }
-  if (isUrl(queryOrUrl)) {
-    const z = await systemZoneSoundCloudDownload(queryOrUrl);
-    if (z?.url) {
-      const buffer = await fetchMediaBuffer(z.url, 90000);
-      if (buffer && buffer.length > 2048) return { title: z.title, author: z.author, url: '', buffer, mimetype: 'audio/mpeg', quality: 'SoundCloud · SystemZone', fileName: `${safeTitle(z.title)}.mp3` };
-      return { title: z.title, url: z.url, author: z.author };
-    }
+    else return downloadAudioFile(`${queryOrUrl} song short`, { bitrate: '160k', label: 'SoundCloud' });
   }
   try {
-    if (isUrl(queryOrUrl)) return await downloadAudioFile(queryOrUrl, { bitrate: '160k', label: 'SoundCloud' });
-    return await downloadAudioFile(`${queryOrUrl} song short`, { bitrate: '160k', label: 'SoundCloud' });
-  } catch { return downloadAudioFile(queryOrUrl, { bitrate: '160k', label: 'fallback' }); }
+    return await ytdlpAudio({ url: queryOrUrl, title: String(queryOrUrl) }, '160k', 'SoundCloud', 180000);
+  } catch (e) {
+    console.log('[SC] yt-dlp falhou:', e.message);
+    return downloadAudioFile(queryOrUrl, { bitrate: '160k', label: 'fallback' });
+  }
 }
 
 // ==================== PINTEREST ====================

@@ -258,8 +258,8 @@ module.exports = function registerDownloads2(registerCase) {
       const dl = require('../dl/others');
       // v7.77: nome → LISTA de resultados; URL → direto como antes
       if (!/^https?:\/\//i.test(query)) {
-        const { systemZoneSoundCloudSearch } = require('../dl/helpers');
-        const achados = await systemZoneSoundCloudSearch(query);
+        const { soundcloudSearch } = require('../dl/helpers');
+        const achados = await soundcloudSearch(query);
         const itens = (achados || []).filter(a => a?.sc_url || a?.url).slice(0, 8);
         if (!itens.length) throw new Error('Sem resultados para: ' + query);
         const lista = require('../listaEscolha');

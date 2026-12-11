@@ -200,7 +200,8 @@ const said = (arr, re) => arr.some(o => re.test(String(o)));
   r = await run('tiktokphoto');
   t('tiktokphoto sem args → ajuda', said(r.out, /PHOTO OXY/), r.out[0]);
   r = await run('tiktokphoto', { text: 'Grande|pequeno' });
-  t('tiktokphoto → imagem', r.raw.some(s => s.image), JSON.stringify(r.raw.map(s => Object.keys(s))));
+  // v13.28: SystemZone removido — tiktokphoto responde descontinuado (sem chamada à API morta)
+  t('tiktokphoto → descontinuado (SystemZone removido)', said(r.out, /descontinuado/i), r.out.join(' | '));
 
   console.log('── incomingTools: pdf ──');
   r = await run('pdf');

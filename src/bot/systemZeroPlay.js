@@ -5,10 +5,11 @@
  * ╚══════════════════════════════════════════════════════════╝
  *
  * Fluxo:
- *  1. Busca a música: API systemzone.store → fallback yt-search (local)
+ *  1. Busca a música: yt-search local (sem APIs externas)
  *  2. Mostra card InteractiveMessage com thumbnail + 2 botões (Áudio / Vídeo)
  *  3. Clique no botão → dispara !ytd (áudio) ou !gyt (vídeo)
- *  4. !ytd / !gyt → API systemzone → fallback yt-dlp local
+ *  4. !ytd / !gyt → ytdl.js (Piped, yt-dlp, ytdl-core, youtubei, loader)
+ *  (SystemZone removido — API externa descontinuada)
  *
  * v2: ytsearch() retorna { resultados } (formato exacto do código
  * de referência) + sendPlayCard com cascata de 3 níveis:
@@ -20,13 +21,6 @@
 const mediaHandler = require('./mediaHandler');
 const config = require('../config');
 const { profile } = require('../../mediaQuality');
-
-const SYSTEMZONE_API_URL = (process.env.SYSTEMZONE_API_URL || 'https://systemzone.store').replace(/\/$/, '');
-const SYSTEMZONE_API_KEY = process.env.SYSTEMZONE_API_KEY || 'freekey';
-// Sem chave própria, a instância pública pode estar saturada/morta. Não deixa
-// o !play esperar 65s antes de cair no yt-dlp/cookies/proxy.
-const SYSTEMZONE_DOWNLOAD_TIMEOUT = Number(process.env.SYSTEMZONE_DOWNLOAD_TIMEOUT_MS)
-  || (SYSTEMZONE_API_KEY === 'freekey' ? 10000 : 30000);
 
 // O clique do botão leva apenas a URL. Guardamos os metadados da busca por
 // alguns minutos para o vídeo manter título, autor e duração no envio final.
@@ -77,16 +71,7 @@ async function ytSearch(query) {
   const text = String(query || '').trim();
   if (!text) throw new Error('Pesquisa vazia');
 
-  // O card não pode ficar refém da API pública. A busca local e a remota
-  // correm em paralelo; a primeira lista válida vence. Assim uma SystemZone
-  // saturada deixa de acrescentar 20 s antes de o card aparecer.
-  const remote = mediaHandler.fetchJson(
-    `${SYSTEMZONE_API_URL}/api/ytsearch?text=${encodeURIComponent(text)}&apikey=${encodeURIComponent(SYSTEMZONE_API_KEY)}`,
-    4500,
-  ).then((data) => {
-    if (Array.isArray(data?.resultados) && data.resultados.length) return data.resultados;
-    throw new Error('SystemZone sem resultados');
-  });
+  // Busca apenas local (yt-search). O remote SystemZone foi removido.
   const local = new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error('yt-search demorou demasiado')), 6500);
     localYtSearch(text).then(
@@ -99,10 +84,9 @@ async function ytSearch(query) {
   });
 
   try {
-    return _rememberVideos(await Promise.any([local, remote]));
+    return _rememberVideos(await local);
   } catch (error) {
-    const reasons = error?.errors || [error];
-    console.warn('[ytSearch] todas as buscas falharam:', reasons.map((e) => e?.message || e).join(' | ').slice(0, 180));
+    console.warn('[ytSearch] busca falhou:', (error?.message || error).slice(0, 180));
     throw new Error('Nenhum resultado encontrado para: ' + text);
   }
 }
@@ -121,28 +105,7 @@ async function ytsearch(query) {
 // ─────────────────────────────────────────────
 async function ytAudio(urlOrQuery, quality = '128k') {
   const q = profile(quality, '720');
-  // 1º — SystemZone API. Se a API suportar quality/bitrate, a conversão
-  // já sai no tamanho pedido; se ignorar, o fallback local respeita q.audio.
-  try {
-    const endpoint = `${SYSTEMZONE_API_URL}/api/ytmp3?text=${encodeURIComponent(urlOrQuery)}&apikey=${encodeURIComponent(SYSTEMZONE_API_KEY)}&quality=${encodeURIComponent(q.apiAudio)}&bitrate=${encodeURIComponent(q.audio)}`;
-    const data = await mediaHandler.fetchJson(endpoint, SYSTEMZONE_DOWNLOAD_TIMEOUT);
-    const r = data?.result || data?.data || data;
-    const u = r?.download || r?.download_url || r?.url || data?.download_url;
-    if ((data?.status === 'sucesso' || data?.status === true) && u) {
-      return {
-        url: String(u).replace(/^http:\/\//i, 'https://'),
-        title: r?.title || data?.title || 'Áudio',
-        author: r?.author || data?.artist || '',
-        duration: r?.duration || data?.duration || '',
-        thumbnail: r?.thumbnail || data?.thumbnail || '',
-        quality: q.audio,
-        source: 'SystemZone-ytmp3',
-      };
-    }
-  } catch (e) {
-    console.warn('[ytAudio] SystemZone falhou:', e.message);
-  }
-
+  // Motor local: ytdl.js (SystemZone removido)
   // 2º — ytdl.js (yt-dlp, ytdl-core, youtubei, Loader.to)
   try {
     const ytdl = require('./ytdl');
@@ -169,28 +132,7 @@ async function ytAudio(urlOrQuery, quality = '128k') {
 async function ytVideo(urlOrQuery, quality = '720') {
   const q = profile('128k', quality);
   const remembered = _rememberedVideo(urlOrQuery) || {};
-  // 1º — API recebe a resolução pedida para acelerar a entrega e reduzir
-  // o tamanho do ficheiro. O fallback local também recebe q.video.
-  try {
-    const endpoint = `${SYSTEMZONE_API_URL}/api/ytmp4?text=${encodeURIComponent(urlOrQuery)}&apikey=${encodeURIComponent(SYSTEMZONE_API_KEY)}&quality=${encodeURIComponent(q.apiVideo)}&resolution=${encodeURIComponent(q.video)}`;
-    const data = await mediaHandler.fetchJson(endpoint, SYSTEMZONE_DOWNLOAD_TIMEOUT);
-    const r = data?.result || data?.data || data;
-    const u = r?.download || r?.download_url || r?.url;
-    if (data?.status && u) {
-      return {
-        url: String(u).replace(/^http:\/\//i, 'https://'),
-        title: r?.title || remembered.title || 'Vídeo',
-        author: r?.author || remembered.author || '',
-        duration: r?.duration || remembered.duration || '',
-        quality: r?.quality || q.apiVideo,
-        thumbnail: r?.thumbnail || remembered.thumbnail || '',
-        source: 'SystemZone-ytmp4',
-      };
-    }
-  } catch (e) {
-    console.warn('[ytVideo] SystemZone falhou:', e.message);
-  }
-
+  // Motor local: ytdl.js (SystemZone removido)
   // 2º — ytdl.js (yt-dlp, youtubei, Loader.to)
   try {
     const ytdl = require('./ytdl');
@@ -331,6 +273,4 @@ module.exports = {
   sendToxicPlayCard,
   playFallbackText,
   localYtSearch,
-  SYSTEMZONE_API_URL,
-  SYSTEMZONE_API_KEY,
 };

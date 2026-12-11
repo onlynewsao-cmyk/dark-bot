@@ -7,7 +7,7 @@
  *  3. @distube/ytdl-core (stream directo)
  *  4. youtubei.js (stream directo)
  *  5. Loader.to (legado)
- *  6. SystemZone /api/ytmp4 (quando disponível)
+ * (SystemZone removido — API externa descontinuada)
  *
  * Áudio: baixa M4A/MP4 → extrai MP3 com ffmpeg
  * Vídeo: baixa MP4 directo
@@ -22,8 +22,6 @@ const { spawnSync } = require('child_process');
 const execFileAsync = require('util').promisify(require('child_process').execFile);
 const yts        = require('yt-search');
 
-const SZ_URL = (process.env.SYSTEMZONE_API_URL || 'https://systemzone.store').replace(/\/$/, '');
-const SZ_KEY = process.env.SYSTEMZONE_API_KEY || 'freekey';
 const MAX_SEC = Number(process.env.MAX_YOUTUBE_SECONDS || 5400);
 // Instância Piped testada com transferência completa de MP4 no ambiente do
 // bot. Não pede chave, cookie ou variável. Aceitamos estritamente o proxy da
@@ -56,14 +54,11 @@ function checkDownloadDeps() {
     deps.ffmpegStatic = st && fs.existsSync(st) ? '✅' : '❌ Binário não existe';
   } catch { deps.ffmpegStatic = '❌ Pacote não instalado'; }
   
-  // SystemZone API
-  deps.systemZone = `${SZ_URL} (key: ${SZ_KEY === 'freekey' ? 'free' : 'custom'})`;
   
   console.log('[YTDLP] ═══ Dependências de Download ═══');
   console.log(`[YTDLP] yt-dlp:       ${deps.ytdlp}`);
   console.log(`[YTDLP] ffmpeg:       ${deps.ffmpeg}`);
   console.log(`[YTDLP] ffmpeg-static:${deps.ffmpegStatic}`);
-  console.log(`[YTDLP] SystemZone:   ${deps.systemZone}`);
   console.log('[YTDLP] ═══════════════════════════════');
   
   if (deps.ytdlp.startsWith('❌') && deps.ffmpegStatic.startsWith('❌')) {
@@ -590,21 +585,8 @@ async function loaderDownload(videoUrl, format = 'mp3') {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// MÉTODO 5: SystemZone (opcional)
+// MÉTODO 5: SystemZone — REMOVIDO (API externa descontinuada)
 // ═══════════════════════════════════════════════════════════════
-async function szDownloadMP4(videoUrl) {
-  const r = await fetch(
-    `${SZ_URL}/api/ytmp4?text=${encodeURIComponent(videoUrl)}&apikey=${SZ_KEY}`,
-    { headers: { 'User-Agent': 'DarkBot/7.3' }, signal: AbortSignal.timeout(40000) }
-  );
-  const text = await r.text();
-  // Verifica se é JSON (não HTML)
-  if (!text.trim().startsWith('{')) throw new Error('SystemZone: resposta não é JSON');
-  const d = JSON.parse(text);
-  const url = d?.result?.download || d?.download_url || d?.url;
-  if (!d?.status || !url) throw new Error('SZ: ' + (d?.error || 'sem URL'));
-  return { url, title: d?.result?.title || d?.title || '', quality: d?.result?.quality || '720p' };
-}
 
 // ─── Comprimir vídeo para WhatsApp (máx ~15MB) ──────────────
 async function compressVideoForWhatsApp(inputBuf) {
@@ -715,16 +697,6 @@ async function getAudio(query, quality = '128k') {
     return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'loader.to' };
   } catch (e) { errors.push('loader.to: ' + e.message?.slice(0, 60)); }
 
-  // 6. SystemZone
-  try {
-    const info = await szDownloadMP4(meta.url);
-    const mp4buf = await fetchBuf(info.url, 120000);
-    if (mp4buf && mp4buf.length > 10240) {
-      const mp3buf = await extractAudioFromBuffer(mp4buf, quality);
-      return { ...meta, title: info.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'SystemZone' };
-    }
-  } catch (e) { errors.push('SZ: ' + e.message?.slice(0, 60)); }
-
   console.error('[ytdl.getAudio] ' + errors.length + ' métodos falharam:', errors.join(' | '));
   const dica = bloqueadoNoYoutube
     ? '\n\n⚙️ O YouTube bloqueou o IP local e o Piped não respondeu com mídia agora. Tenta novamente mais tarde.'
@@ -773,15 +745,6 @@ async function getVideo(query, maxHeight = '720') {
     const r = await loaderDownload(meta.url, maxHeight);
     return { ...meta, title: r.title || meta.title, buffer: r.buffer, mimetype: 'video/mp4', ext: 'mp4', quality: actualVideoQuality(r.buffer), source: 'loader.to' };
   } catch (e) { errors.push('loader.to: ' + e.message?.slice(0, 60)); }
-
-  // 5. SystemZone
-  try {
-    const info = await szDownloadMP4(meta.url);
-    const buf = await fetchBuf(info.url, 180000);
-    if (buf && buf.length > 10240) {
-      return { ...meta, title: info.title || meta.title, buffer: buf, mimetype: 'video/mp4', ext: 'mp4', quality: actualVideoQuality(buf), source: 'SystemZone' };
-    }
-  } catch (e) { errors.push('SZ: ' + e.message?.slice(0, 60)); }
 
   console.error('[ytdl.getVideo] ' + errors.length + ' métodos falharam:', errors.join(' | '));
   throw new Error('❌ Download de vídeo indisponível.\n\n🎬 Link: ' + meta.url);

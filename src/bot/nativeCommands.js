@@ -1929,17 +1929,9 @@ module.exports = {
       }
     } catch (e) { console.log('[audiomeme] myinstants falhou:', e.message?.slice(0, 60)); }
 
-    // 2.º — fallback (systemzone, se voltar)
-    try {
-      const data = await mediaHandler.fetchJson(`https://systemzone.store/api/audiomemes?search=${encodeURIComponent(search)}`, 30000);
-      const list = (data?.results || []).slice(0, qtd);
-      if (!data?.status || !list.length) throw new Error('sem resultados');
-      for (const item of list) {
-        await sock.sendMessage(ctx.remoteJid, { audio: { url: item.download_url }, mimetype: 'audio/mpeg', fileName: `${item.title || 'audiomeme'}.mp3`, ptt: false }, { quoted: msg });
-      }
-      react(sock, msg, '✅');
-      return;
-    } catch (e) { react(sock, msg, '❌'); return reply(sock, msg, ctx, '🔊 Nenhum áudio meme encontrado. Tenta outro termo (ex: audiomeme gato).'); }
+    // 2.º — SystemZone removido: sem mais fallbacks, responde honestamente
+    react(sock, msg, '❌');
+    return reply(sock, msg, ctx, '🔊 Nenhum áudio meme encontrado. Tenta outro termo (ex: audiomeme gato).');
   },
   async ameme(a) { return module.exports.audiomeme(a); },
 
@@ -1951,11 +1943,12 @@ module.exports = {
     const limite = Math.max(1, Math.min(10, Number(qtd) || 1));
     react(sock, msg, '🖼️');
     try {
-      const data = await mediaHandler.fetchJson(`https://systemzone.store/api/search/gimage2?query=${encodeURIComponent(busca)}&limite=${limite}&apikey=freekey`, 30000);
-      const arr = data?.resultados || data?.results || [];
-      if (!data?.status || !arr.length) throw new Error('sem imagem');
+      // Fontes locais: Pinterest → Wikimedia → Openverse (SystemZone removido)
+      const imgSearch = require('./imageSearch');
+      const arr = await imgSearch.buscarImagens(busca, limite);
+      if (!arr?.length) throw new Error('sem imagem');
       for (let i = 0; i < Math.min(arr.length, limite); i++) {
-        await sock.sendMessage(ctx.remoteJid, { image: { url: arr[i].url }, caption: `╭━〔 🖼️ DARK IMAGE 〕━╮\n┃ Busca: ${busca}\n┃ ${i + 1}/${Math.min(arr.length, limite)}\n┃ ${arr[i].title || ''}\n╰━━━━━━━━━━━━╯` }, { quoted: msg });
+        await sock.sendMessage(ctx.remoteJid, { image: { url: arr[i].url }, caption: `╭━〔 🖼️ DARK IMAGE 〕━╮\n┃ Busca: ${busca}\n┃ ${i + 1}/${Math.min(arr.length, limite)}\n┃ ${arr[i].titulo || arr[i].fonte || ''}\n╰━━━━━━━━━━━━╯` }, { quoted: msg });
       }
       react(sock, msg, '✅');
     } catch (e) { react(sock, msg, '❌'); return reply(sock, msg, ctx, '❌ Não encontrei imagens.'); }
@@ -1967,9 +1960,11 @@ module.exports = {
     if (!text) return reply(sock, msg, ctx, '✍️ Use: neymar Salve família Dark');
     react(sock, msg, '✍️');
     try {
-      const data = await mediaHandler.fetchJson(`https://systemzone.store/v1/placas/neymar-placa?texto=${encodeURIComponent(text)}`, 30000);
-      if (!data?.status || !data?.imagem) throw new Error('API falhou');
-      await sock.sendMessage(ctx.remoteJid, { image: { url: data.imagem }, caption: `╭━〔 ⚽ NEYMAR DARK 〕━╮\n┃ ${text}\n╰━━━━━━━━━━━━╯` }, { quoted: msg });
+      // Geração local com sharp (SystemZone removido)
+      const { placa18 } = require('./adultSources');
+      const { buf } = await placa18(text, 'gold');
+      if (!buf?.length) throw new Error('placa vazia');
+      await sock.sendMessage(ctx.remoteJid, { image: buf, caption: `╭━〔 ⚽ NEYMAR DARK 〕━╮\n┃ ${text}\n╰━━━━━━━━━━━━╯` }, { quoted: msg });
       react(sock, msg, '✅');
     } catch (e) { react(sock, msg, '❌'); return reply(sock, msg, ctx, '❌ Erro ao gerar placa.'); }
   },

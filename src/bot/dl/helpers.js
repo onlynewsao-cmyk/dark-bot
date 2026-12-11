@@ -27,8 +27,6 @@ const SAVENOW_BASE = (process.env.SAVENOW_BASE || 'https://p.savenow.to').replac
 const YOUTUBE_API_URLS = process.env.YOUTUBE_API_URLS || '';
 const RAPIDAPI_KEY = process.env.RAPIDAPI_KEY || '';
 const RAPIDAPI_HOST = process.env.RAPIDAPI_HOST || '';
-const SYSTEMZONE_API_URL = (process.env.SYSTEMZONE_API_URL || 'https://systemzone.store').replace(/\/$/, '');
-const SYSTEMZONE_API_KEY = process.env.SYSTEMZONE_API_KEY || 'freekey';
 
 // ytdl-core é opcional
 let ytdl = null;
@@ -375,54 +373,28 @@ async function siputzxPinterestSearch(query) {
 }
 
 
-// ==================== APIs EXTERNAS CONFIGURÁVEIS ====================
+// ==================== PESQUISA SOUNDCLOUD (yt-dlp) ====================
+// SystemZone removido — a pesquisa SoundCloud usa yt-dlp scsearch (local).
 
-async function systemZoneYtVideo(queryOrUrl) {
+async function soundcloudSearch(query, limit = 8) {
   try {
-    const endpoint = `${SYSTEMZONE_API_URL}/api/ytmp4?text=${encodeURIComponent(queryOrUrl)}&apikey=${encodeURIComponent(SYSTEMZONE_API_KEY)}`;
-    const data = await mediaHandler.fetchJson(endpoint, 65000);
-    const r = data?.result || data?.data || data;
-    const u = r?.download || r?.download_url || r?.url;
-    if (data?.status && u) {
-      return {
-        url: String(u).replace(/^http:\/\//i, 'https://'),
-        title: r.title || 'YouTube Video',
-        duration: r.duration || '',
-        quality: r.quality || '720p',
-        thumbnail: r.thumbnail || '',
-        source: 'SystemZone',
-      };
-    }
-  } catch (e) { console.log('[SYSTEMZONE-YTMP4] falhou:', e.message); }
-  return null;
-}
-
-async function systemZoneSoundCloudSearch(query) {
-  try {
-    const data = await mediaHandler.fetchJson(`${SYSTEMZONE_API_URL}/api/soundcloud/search?q=${encodeURIComponent(query)}&apikey=${encodeURIComponent(SYSTEMZONE_API_KEY)}`, 30000);
-    const arr = data?.result || data?.results || [];
-    return Array.isArray(arr) ? arr : [];
-  } catch (e) { return []; }
-}
-
-async function systemZoneSoundCloudDownload(url) {
-  try {
-    const data = await mediaHandler.fetchJson(`${SYSTEMZONE_API_URL}/api/soundcloud?text=${encodeURIComponent(url)}&apikey=${encodeURIComponent(SYSTEMZONE_API_KEY)}`, 60000);
-    if ((data?.status === 'sucesso' || data?.status === true) && data?.download_url) return {
-      url: String(data.download_url).replace(/^http:\/\//i, 'https://'), title: data.title || 'SoundCloud', author: data.author || '', source: 'SystemZone',
-    };
-  } catch (e) { console.log('[SYSTEMZONE-SC] falhou:', e.message); }
-  return null;
-}
-
-async function systemZoneTwitter(url) {
-  try {
-    const data = await mediaHandler.fetchJson(`${SYSTEMZONE_API_URL}/api/twitter?url=${encodeURIComponent(url)}&apikey=${encodeURIComponent(SYSTEMZONE_API_KEY)}`, 45000);
-    const media = data?.media || data?.result?.media || [];
-    const best = Array.isArray(media) ? (media.find(x => /mp4|video/i.test(x.quality || x.type || x.url || '')) || media[0]) : null;
-    if (data?.status && best?.url) return { url: best.url, type: /mp4|video/i.test(best.quality || best.url) ? 'video' : 'image', quality: best.quality || '', source: 'SystemZone' };
-  } catch (e) { console.log('[SYSTEMZONE-TWITTER] falhou:', e.message); }
-  return null;
+    const execFileAsync = require('util').promisify(require('child_process').execFile);
+    const { stdout } = await execFileAsync('yt-dlp',
+      [`scsearch${limit}:${query}`, '--flat-playlist', '-J', '--no-warnings'],
+      { timeout: 45000, maxBuffer: 8 * 1024 * 1024 });
+    const data = JSON.parse(stdout);
+    const entries = Array.isArray(data?.entries) ? data.entries : [];
+    return entries.filter(e => e?.url || e?.webpage_url).map(e => ({
+      title: e.title || 'SoundCloud',
+      author: e.uploader || e.channel || '',
+      sc_url: e.webpage_url || e.url,
+      url: e.webpage_url || e.url,
+      duration: e.duration ? String(e.duration) : '',
+    }));
+  } catch (e) {
+    console.log('[SC-SEARCH] yt-dlp scsearch falhou:', e.message?.slice(0, 80));
+    return [];
+  }
 }
 
 
@@ -526,7 +498,6 @@ async function saveNowDownload(mediaUrl, mode = 'audio', quality = '720') {
 
 async function externalYoutubeDownload(mediaUrl, mode = 'audio', quality = '128') {
   const attempts = [
-    () => mode === 'video' ? systemZoneYtVideo(mediaUrl) : null,
     () => externalTemplateDownload(mediaUrl, mode, quality),
     () => socialKitDownload(mediaUrl, mode, mode === 'audio' ? '128' : `${quality}p`),
     () => saveNowDownload(mediaUrl, mode, quality),
@@ -591,7 +562,7 @@ async function streamToBuffer(stream, maxSize) {
 }
 
 module.exports = {
-  YT_PROXY_URL, TIKWM, SIPUTZX, COBALT_API_URL, SOCIALKIT_API_KEY, SAVENOW_API_KEY, YOUTUBE_API_URLS, SYSTEMZONE_API_URL, SYSTEMZONE_API_KEY,
+  YT_PROXY_URL, TIKWM, SIPUTZX, COBALT_API_URL, SOCIALKIT_API_KEY, SAVENOW_API_KEY, YOUTUBE_API_URLS,
   ytdl, yts, mediaHandler,
   extractYtId, searchYoutube, searchYoutubeFull,
   streamToBuffer, fetchMediaBuffer,
@@ -600,7 +571,7 @@ module.exports = {
   // Loader.to (fallback)
   loaderYoutubeAudio, loaderYoutubeVideo, pollLoaderProgress,
   // Dedicated APIs
-  externalYoutubeDownload, systemZoneYtVideo, systemZoneSoundCloudSearch, systemZoneSoundCloudDownload, systemZoneTwitter, cobaltDownload, socialKitDownload, saveNowDownload, tikwmDownload,
+  externalYoutubeDownload, soundcloudSearch, cobaltDownload, socialKitDownload, saveNowDownload, tikwmDownload,
   siputzxPinterest, siputzxPinterestSearch,
   // Social via Worker
   proxySocialDownload,

@@ -76,7 +76,7 @@ async function _paraOpus(buffer) {
 
 /**
  * Busca a 1.ª música. yt-search local primeiro (dá `ago`/canal/views/
- * duração — os campos do cartão), SystemZone como fallback.
+ * duração — os campos do cartão), ytdl.js como fallback.
  */
 async function buscar(query) {
   try {
@@ -165,7 +165,7 @@ async function mostrar(sock, msg, ctx, v) {
 // ── download ──────────────────────────────────────────────────
 
 async function _baixarAudio(v) {
-  // 1º — SystemZone (rápido, devolve URL)
+  // 1º — motor local ytAudio (SystemZone removido)
   try {
     const r = await systemZeroPlay.ytAudio(v.youtube_url);
     if (r?.buffer && r.buffer.length > 1024) return { buffer: r.buffer, title: r.title || v.title };
@@ -175,7 +175,7 @@ async function _baixarAudio(v) {
     }
   } catch { /* segue para ytdl */ }
 
-  // 2º — ytdl (escada completa: yt-dlp → ytdl-core → youtubei → loader → SZ)
+  // 2º — ytdl (escada completa: Piped → yt-dlp → ytdl-core → youtubei → loader)
   const ytdl = require('./ytdl');
   const r = await ytdl.getAudio(v.youtube_url, '128k');
   return { buffer: r.buffer, title: r.title || v.title, thumb: r.thumb };

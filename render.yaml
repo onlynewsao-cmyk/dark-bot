@@ -30,7 +30,7 @@ services:
     autoDeploy: true
 
     # yt-dlp é OPCIONAL — se o pip não existir no Render Free, o bot usa os
-    # fallbacks: SystemZone API → @distube/ytdl-core → youtubei.js → Invidious
+    # fallbacks: Piped → @distube/ytdl-core → youtubei.js → loader.to
     buildCommand: npm ci --omit=dev && (pip3 install --user yt-dlp 2>/dev/null || pip3 install yt-dlp 2>/dev/null || pip install yt-dlp 2>/dev/null || true)
     startCommand: node src/index.js
 
@@ -156,8 +156,3 @@ services:
         value: v20.0
 
       # ── Outros ────────────────────────────────────────────────
-      - key: SYSTEMZONE_API_URL
-        value: https://systemzone.store
-
-      - key: SYSTEMZONE_API_KEY
-        value: freekey

@@ -1,6 +1,6 @@
 /**
  * DARK BOT v6.58 — CASES EXTRAS (adaptados de outros bots)
- * claude, copilot, manga, addai, ttkstalk, ytplay4
+ * claude, copilot, manga, ttkstalk, ytplay4 (IA via motor próprio; SystemZone removido)
  */
 'use strict';
 
@@ -8,18 +8,15 @@ const axios = require('axios');
 
 module.exports = function registerExtraCases(registerCase) {
 
-  // ═══ CLAUDE IA (via SystemZone) ═══
+  // ═══ CLAUDE — IA nativa do bot ═══
   registerCase(['claude'], async ({ sock, msg, ctx, text, reply }) => {
     if (!text) return reply('_Por favor, informe o texto que deseja enviar ao Claude._');
     sock.sendMessage(ctx.remoteJid, { react: { text: '🤖', key: msg.key } });
     const sessionId = ctx.isGroup ? ctx.remoteJid : ctx.senderJid;
     try {
-      const { data } = await axios.get(
-        `https://systemzone.store/api/ia/claude-haiku?apikey=freekey&text=${encodeURIComponent(text)}&id=${sessionId}`,
-        { timeout: 30000 }
-      );
-      if (!data?.text) throw new Error('Sem resposta do Claude');
-      await sock.sendMessage(ctx.remoteJid, { text: data.text }, { quoted: msg });
+      const ai = require('../ai');
+      const resp = await ai.chat(text, 'Responde de forma útil, directa e em português.');
+      await sock.sendMessage(ctx.remoteJid, { text: String(resp) }, { quoted: msg });
       sock.sendMessage(ctx.remoteJid, { react: { text: '✅', key: msg.key } });
     } catch (e) {
       sock.sendMessage(ctx.remoteJid, { react: { text: '💔', key: msg.key } });
@@ -27,74 +24,47 @@ module.exports = function registerExtraCases(registerCase) {
     }
   });
 
-  // ═══ COPILOT GPT-5 (via SystemZone) ═══
+  // ═══ COPILOT — IA nativa do bot (SystemZone removido) ═══
   registerCase(['copilot'], async ({ sock, msg, ctx, text, prefix, reply }) => {
     if (!text) return reply(`cadê a pergunta?\nExemplo: *${prefix}copilot Qual a capital do Brasil?*`);
     try {
       sock.sendMessage(ctx.remoteJid, { react: { text: '👀', key: msg.key } });
-      const { data } = await axios.get('https://systemzone.store/api/copilot2', {
-        params: { text, model: 'gpt-5' },
-        timeout: 30000,
-      });
-      if (!data?.status || !data?.result) throw new Error('Sem resposta');
-      await sock.sendMessage(ctx.remoteJid, { text: data.result }, { quoted: msg });
+      const ai = require('../ai');
+      const resp = await ai.chat(text, 'Responde como um assistente útil, directo e em português.');
+      await sock.sendMessage(ctx.remoteJid, { text: String(resp) }, { quoted: msg });
       sock.sendMessage(ctx.remoteJid, { react: { text: '✅', key: msg.key } });
     } catch (e) {
       sock.sendMessage(ctx.remoteJid, { react: { text: '💔', key: msg.key } });
-      reply('Erro ao consultar o Copilot.');
+      reply('Erro ao consultar a IA.');
     }
   });
 
   // !addai / !metaai ficam centralizados em cases/online.js para validar o
   // resultado do WhatsApp e nunca anunciar uma adição que não foi confirmada.
 
-  // ═══ TIKTOK STALKER ═══
+  // ═══ TIKTOK STALKER (descontinuado — SystemZone removido) ═══
   registerCase(['ttkstalk', 'tiktokstalk', 'ttstalk'], async ({ sock, msg, ctx, text, reply }) => {
     if (!text) return reply('Exemplo: .ttkstalk neymar');
     try {
       await reply('🔍 Consultando perfil...');
-      const { data } = await axios.get(
-        `https://systemzone.store/api/tiktok/stalk?user=${encodeURIComponent(text.trim())}`,
-        { timeout: 15000 }
-      );
-      if (!data || !data.status) return reply('❌ Usuário não encontrado.');
-      const txt = [
-        `👤 *${data.nickname}* (@${data.username})`,
-        ``,
-        `📝 ${data.bio || 'Sem bio'}`,
-        ``,
-        `🔒 Privado: ${data.privado || 'Não'}`,
-        `✔️ Verificado: ${data.verificado || 'Não'}`,
-        ``,
-        `👥 Seguidores: ${data.estatisticas?.seguidores || '?'}`,
-        `➡️ Seguindo: ${data.estatisticas?.seguindo || '?'}`,
-        `❤️ Likes: ${data.estatisticas?.likes || '?'}`,
-        `📽️ Vídeos: ${data.estatisticas?.videos || '?'}`,
-        ``,
-        `🔗 ${data.link || ''}`,
-      ].join('\n');
-      if (data.avatar) {
-        await sock.sendMessage(ctx.remoteJid, { image: { url: data.avatar }, caption: txt }, { quoted: msg });
-      } else {
-        await reply(txt);
-      }
+      return reply('❌ Recurso descontinuado — a API SystemZone foi removida. Usa .ttks para pesquisar vídeos de TikTok.');
     } catch (e) {
       reply('❌ Erro ao consultar API.');
     }
   });
 
-  // ═══ YOUTUBE VÍDEO 1080p (via SystemZone) ═══
+  // ═══ YOUTUBE VÍDEO 1080p (via ytdl.js) ═══
   registerCase(['ytplay4', 'ytmp4hd', 'ythd'], async ({ sock, msg, ctx, text, prefix, reply }) => {
     if (!text) return reply(`Informe uma URL do YouTube.\n\nExemplo:\n${prefix}ytplay4 https://youtu.be/TxfFHeQkb7k`);
     await reply('⬇️ Baixando vídeo em HD...');
     try {
-      const res = await fetch(`https://systemzone.store/v1/exp?url=${encodeURIComponent(text)}&quality=1080`);
-      const gab = await res.json();
-      if (!gab.status) return reply('❌ Não foi possível baixar este vídeo.');
+      const ytdl = require('../ytdl');
+      const r = await ytdl.getVideo(text.trim(), '1080');
+      if (!r?.buffer) throw new Error('vídeo vazio');
       await sock.sendMessage(ctx.remoteJid, {
-        video: { url: gab.download_url },
+        video: r.buffer,
         mimetype: 'video/mp4',
-        caption: `🎬 *${gab.title}*\n\n• *Duração:* ${gab.duration}\n• *Qualidade:* ${gab.quality}\n• *Tamanho:* ${gab.size}`,
+        caption: `🎬 *${r.title || 'Vídeo'}*\n\n• *Duração:* ${r.duration || '?'}\n• *Qualidade:* ${r.quality || '1080p'}`,
         gifPlayback: false,
       }, { quoted: msg });
     } catch (err) {

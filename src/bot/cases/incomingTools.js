@@ -55,13 +55,6 @@ function extDe(mime, inner) {
   return { ext, name: `darkbot-upload.${ext}` };
 }
 
-function systemzone() {
-  return {
-    url: (process.env.SYSTEMZONE_API_URL || 'https://systemzone.store').replace(/\/$/, ''),
-    key: process.env.SYSTEMZONE_API_KEY || 'freekey',
-  };
-}
-
 function zoneKey() {
   return process.env.ZONE_API_KEY || 'freekey';
 }
@@ -237,7 +230,7 @@ module.exports = function registerIncomingTools(registerCase) {
     }
   });
 
-  // ═══ tiktokphoto — efeito photooxy TikTok (systemzone, key via env) ═══
+  // ═══ tiktokphoto — descontinuado (SystemZone removido) ═══
   registerCase(['tiktokphoto', 'photooxytiktok'], async ({ m, sock, msg, text, prefix, command }) => {
     if (!text) {
       return m.reply(`🎵 *PHOTO OXY TIKTOK*\n\nUso:\n${prefix + command} texto grande|texto pequeno\n\nExemplo:\n${prefix + command} Gzee|Scripts`);
@@ -246,18 +239,7 @@ module.exports = function registerIncomingTools(registerCase) {
     if (!large || !small) return m.reply('❌ Usa o formato:\nTexto grande|Texto pequeno');
     m.react('🎵');
     try {
-      const axios = require('axios');
-      const sz = systemzone();
-      const { data } = await axios.get(
-        `${sz.url}/api/photooxy/tiktok?apikey=${encodeURIComponent(sz.key)}&text1=${encodeURIComponent(large)}&text2=${encodeURIComponent(small)}`,
-        { timeout: 60000 }
-      );
-      if (!data?.status || !data?.imagem) throw new Error('API sem imagem');
-      await sock.sendMessage(m.chat, {
-        image: { url: data.imagem },
-        caption: `🎵 *PHOTO OXY TIKTOK*\n\n🔰 Texto principal: ${large}\n🔹 Texto secundário: ${small}`,
-      }, { quoted: msg });
-      m.react('✅');
+      return m.reply('❌ Recurso descontinuado — a API SystemZone foi removida.');
     } catch (e) {
       console.error('[tiktokphoto]', e.message?.slice(0, 80));
       m.react('❌');

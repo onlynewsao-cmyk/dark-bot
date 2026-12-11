@@ -730,17 +730,7 @@ async function placa18(texto, estilo = 'hot') {
   const t = String(texto || '').trim().slice(0, 80);
   if (!t) throw new Error('texto vazio');
   if (isAnimalContent(t)) throw new Error('texto bloqueado');
-  try {
-    const data = await mediaHandler.fetchJson(
-      `https://systemzone.store/v1/placas/neymar-placa?texto=${encodeURIComponent('🔥 ' + t)}`,
-      25000,
-    );
-    if (data?.url || data?.image || data?.resultado) {
-      const u = data.url || data.image || data.resultado;
-      const buf = await mediaHandler.fetchBuffer(u);
-      if (buf?.length > 1000) return { buf, source: 'systemzone' };
-    }
-  } catch {}
+  // SystemZone removido — geração local com sharp abaixo.
 
   const sharp = require('sharp');
   const W = 1080, H = 540;

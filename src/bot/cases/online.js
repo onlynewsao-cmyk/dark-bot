@@ -1,8 +1,7 @@
 /**
  * DARK BOT v5 — Cases Online / APIs externas
  * Baseados nos ficheiros enviados:
- *   claude.txt  → !claude — IA Claude via SystemZone
- *   copilot.txt → !copilot — Copilot GPT-5 via SystemZone
+ *   !claude / !copilot — IA nativa do bot (ai.chat)
  *   yrmp4.txt   → !ytplay4 — Download YouTube MP4
  *   tiktok stalker.txt → !ttkstalk — Perfil TikTok
  *   meta.txt    → !addai — Adiciona Meta AI ao grupo
@@ -11,13 +10,11 @@
 'use strict';
 
 const axios = require('axios');
-const SZ    = 'https://systemzone.store';
-const KEY   = process.env.SYSTEMZONE_API_KEY || 'freekey';
 
 module.exports = function registerOnlineCases(registerCase) {
 
   // ══════════════════════════════════════════════════════════════════
-  // !claude — IA Claude Haiku via SystemZone (com sessão por chat)
+  // !claude — IA nativa do bot (ai.chat)
   // ══════════════════════════════════════════════════════════════════
   registerCase(['claude', 'claude-haiku', 'claudeai'], async ({ m, sock, ctx, text, prefix, react }) => {
     if (!text) return m.reply(
@@ -27,19 +24,10 @@ module.exports = function registerOnlineCases(registerCase) {
 
     react('🤖');
     try {
-      const sessionId = ctx.isGroup ? ctx.remoteJid : ctx.senderNumber;
-      const { data } = await axios.get(
-        `${SZ}/api/ia/claude-haiku?apikey=${KEY}&text=${encodeURIComponent(text)}&id=${encodeURIComponent(sessionId)}`,
-        { timeout: 30000 }
-      );
-
-      if (!data?.text) throw new Error('Sem resposta do Claude');
-
-      // Processa blocos de código se existirem
-      const resp = data.text;
-      await sock.sendMessage(ctx.remoteJid, { text: resp }, { quoted: m.msg });
+      const ai = require('../ai');
+      const resp = await ai.chat(text, 'Responde de forma útil, directa e em português.');
+      await sock.sendMessage(ctx.remoteJid, { text: String(resp) }, { quoted: m.msg });
       react('✅');
-
     } catch (e) {
       console.error('[CLAUDE]', e?.message);
       react('💔');
@@ -48,7 +36,7 @@ module.exports = function registerOnlineCases(registerCase) {
   });
 
   // ══════════════════════════════════════════════════════════════════
-  // !copilot — Microsoft Copilot GPT-5 via SystemZone
+  // !copilot — IA nativa do bot (ai.chat)
   // ══════════════════════════════════════════════════════════════════
   registerCase(['copilot', 'gpt5', 'microsoft-ai'], async ({ m, sock, ctx, text, prefix, react }) => {
     if (!text) return m.reply(
@@ -58,16 +46,10 @@ module.exports = function registerOnlineCases(registerCase) {
 
     react('👀');
     try {
-      const { data } = await axios.get(`${SZ}/api/copilot2`, {
-        params: { text, model: 'gpt-5', apikey: KEY },
-        timeout: 30000,
-      });
-
-      if (!data?.status || !data?.result) throw new Error('Sem resposta');
-
-      await sock.sendMessage(ctx.remoteJid, { text: data.result }, { quoted: m.msg });
+      const ai = require('../ai');
+      const resp = await ai.chat(text, 'Responde como um assistente GPT útil, directo e em português.');
+      await sock.sendMessage(ctx.remoteJid, { text: String(resp) }, { quoted: m.msg });
       react('✅');
-
     } catch (e) {
       console.error('[COPILOT]', e?.message);
       react('💔');
@@ -76,7 +58,7 @@ module.exports = function registerOnlineCases(registerCase) {
   });
 
   // ══════════════════════════════════════════════════════════════════
-  // !ytplay4 — Download YouTube MP4 FHD via SystemZone /v1/exp
+  // !ytfhd — Download YouTube MP4 FHD via ytdl.js
   // ══════════════════════════════════════════════════════════════════
   registerCase(['ytfhd'], async ({ m, sock, ctx, text, args, prefix, react }) => {
     const url = text?.trim() || args[0];
@@ -86,18 +68,15 @@ module.exports = function registerOnlineCases(registerCase) {
 
     await m.reply('⏳ Baixando o teu vídeo...');
     try {
-      const res  = await fetch(`${SZ}/v1/exp?url=${encodeURIComponent(url)}&quality=1080`, { signal: AbortSignal.timeout(60000) });
-      const gab  = await res.json();
-
-      if (!gab?.status || !gab?.download_url) return m.reply('❌ Não foi possível baixar este vídeo.');
-
+      const ytdl = require('../ytdl');
+      const r = await ytdl.getVideo(url, '1080');
+      if (!r?.buffer) throw new Error('vídeo vazio');
       await sock.sendMessage(ctx.remoteJid, {
-        video:     { url: gab.download_url },
+        video:     r.buffer,
         mimetype:  'video/mp4',
-        caption:   `🎬 *${gab.title || 'Vídeo'}*\n\n• *Duração:* ${gab.duration || '?'}\n• *Qualidade:* ${gab.quality || '1080p'}\n• *Tamanho:* ${gab.size || '?'}`,
+        caption:   `🎬 *${r.title || 'Vídeo'}*\n\n• *Duração:* ${r.duration || '?'}\n• *Qualidade:* ${r.quality || '1080p'}`,
         gifPlayback: false,
       }, { quoted: m.msg });
-
     } catch (e) {
       console.error('[YTPLAY4]', e?.message);
       m.reply('❌ Erro ao baixar o vídeo: ' + e.message?.slice(0, 80));
@@ -105,7 +84,7 @@ module.exports = function registerOnlineCases(registerCase) {
   });
 
   // ══════════════════════════════════════════════════════════════════
-  // !ttkstalk — Stalker de perfil TikTok via SystemZone
+  // !ttkstalk — descontinuado (SystemZone removido)
   // ══════════════════════════════════════════════════════════════════
   registerCase(['ttkstalk', 'tiktokstalk', 'tikstalk', 'stalktk'], async ({ m, sock, ctx, text, args, prefix, react }) => {
     const user = (text?.trim() || args[0] || '').replace('@', '');
@@ -113,36 +92,7 @@ module.exports = function registerOnlineCases(registerCase) {
 
     await m.reply('🔍 Consultando perfil TikTok...');
     try {
-      const { data } = await axios.get(
-        `${SZ}/api/tiktok/stalk?user=${encodeURIComponent(user)}&apikey=${KEY}`,
-        { timeout: 15000 }
-      );
-
-      if (!data?.status) return m.reply('❌ Utilizador não encontrado.');
-
-      const txt =
-        `╔━᳀『 📱 *TIKTOK STALK* 』═᳀\n` +
-        `\n👤 *${data.nickname || '?'}* (@${data.username || user})\n` +
-        `\n📝 _${data.bio || 'Sem bio'}_\n` +
-        `\n━━━━━━━━━━━━━━━━━━━━\n` +
-        `🔒 Privado:    *${data.privado ? 'Sim' : 'Não'}*\n` +
-        `✔️ Verificado: *${data.verificado ? 'Sim' : 'Não'}*\n` +
-        `\n👥 Seguidores: *${(data.estatisticas?.seguidores || 0).toLocaleString()}*\n` +
-        `➡️ Seguindo:   *${(data.estatisticas?.seguindo   || 0).toLocaleString()}*\n` +
-        `❤️ Likes:      *${(data.estatisticas?.likes      || 0).toLocaleString()}*\n` +
-        `📽️ Vídeos:    *${(data.estatisticas?.videos      || data.estatisticas?.likes || 0).toLocaleString()}*\n` +
-        `\n🔗 ${data.link || `https://tiktok.com/@${user}`}\n` +
-        `\n╚═━═━═━═━═━═━═━═᳀`;
-
-      if (data.avatar) {
-        await sock.sendMessage(ctx.remoteJid, {
-          image:   { url: data.avatar },
-          caption: txt,
-        }, { quoted: m.msg });
-      } else {
-        await sock.sendMessage(ctx.remoteJid, { text: txt }, { quoted: m.msg });
-      }
-
+      return m.reply('❌ Recurso descontinuado — a API SystemZone foi removida. Usa .ttks para pesquisar vídeos de TikTok.');
     } catch (e) {
       console.error('[TTKSTALK]', e?.message);
       m.reply('❌ Erro ao consultar o perfil TikTok.');
@@ -194,7 +144,7 @@ module.exports = function registerOnlineCases(registerCase) {
   });
 
   // ══════════════════════════════════════════════════════════════════
-  // !ytaudio — Download áudio YouTube via SystemZone (complemento ao play)
+  // !ytaudio — Download áudio YouTube via ytdl.js (complemento ao play)
   // ══════════════════════════════════════════════════════════════════
   registerCase(['ytaudio'], async ({ m, sock, ctx, text, args, prefix, react }) => {
     const url = text?.trim() || args[0];
@@ -204,13 +154,11 @@ module.exports = function registerOnlineCases(registerCase) {
 
     react('⏳');
     try {
-      const res  = await fetch(`${SZ}/api/ytmp3?text=${encodeURIComponent(url)}&apikey=${KEY}`, { signal: AbortSignal.timeout(60000) });
-      const data = await res.json();
-      const dl   = data?.result?.download || data?.download_url;
-      if (!dl) throw new Error('Sem URL de download');
-
+      const ytdl = require('../ytdl');
+      const r = await ytdl.getAudio(url, '128k');
+      if (!r?.buffer) throw new Error('áudio vazio');
       await sock.sendMessage(ctx.remoteJid, {
-        audio:    { url: dl },
+        audio:    r.buffer,
         mimetype: 'audio/mpeg',
         ptt:      false,
       }, { quoted: m.msg });

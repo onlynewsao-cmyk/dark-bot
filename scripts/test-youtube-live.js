@@ -9,7 +9,7 @@ const assert = require('assert');
 
 // Esta prova é deliberadamente independente de variáveis privadas.
 for (const key of [
-  'SYSTEMZONE_API_URL', 'SYSTEMZONE_API_KEY', 'YTDLP_PROXY',
+  'YTDLP_PROXY',
   'YT_COOKIES_BASE64', 'YTDLP_COOKIES_BASE64', 'YTDLP_USER_AGENT',
 ]) delete process.env[key];
 

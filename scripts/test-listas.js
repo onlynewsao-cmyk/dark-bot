@@ -37,7 +37,7 @@ Module.prototype.require = function (id) {
     tiktokSearch: async () => [{ title: 'TT1', author: 'u1', url: 'https://tt/1.mp4' }, { title: 'TT2', author: 'u2', url: 'https://tt/2.mp4' }, { title: 'TT3', author: 'u3', url: 'https://tt/3.mp4' }],
   };
   if (s.endsWith('dl/helpers')) return {
-    systemZoneSoundCloudSearch: async () => [{ title: 'SC A', author: 'Au A', sc_url: 'https://soundcloud.com/a' }],
+    soundcloudSearch: async () => [{ title: 'SC A', author: 'Au A', sc_url: 'https://soundcloud.com/a' }],
   };
   if (/(^|\/)erome$/.test(s)) return {
     search: async () => [{ name: 'Album A', url: 'https://www.erome.com/a/AAA', type: 'album' }, { name: 'Album B', url: 'https://www.erome.com/a/BBB', type: 'album' }],
