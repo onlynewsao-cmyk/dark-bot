@@ -53,9 +53,8 @@ services:
         value: --max-old-space-size=400 --gc-interval=100
 
       # ── URL do teu serviço (OBRIGATÓRIO) ─────────────────────
-      # Substitui pelo URL real que o Render te dá
       - key: APP_URL
-        value: https://dark-bot-hq2k.onrender.com
+        value: https://dark-bot-x273.onrender.com
 
       # ── Bot ───────────────────────────────────────────────────
       - key: BOT_NAME
