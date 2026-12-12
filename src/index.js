@@ -74,6 +74,18 @@ async function seedDefaults(conn) {
 
   await ensureOwnerUser();
 
+  // Diagnóstico do dono à arranque: o que ESTA instância vê (env + dashboard).
+  // Serve para cruzar com o número/LID da conta que fala com o bot quando o
+  // dono não é reconhecido no PV.
+  try {
+    const bcc = require('./bot/botConfigCache');
+    const [dbNum, dbLid, extras] = await Promise.all([
+      bcc.get('owner_number', ''), bcc.get('owner_lid', ''), bcc.get('owner_numbers', []),
+    ]);
+    const mask = (n) => { const s = String(n || '').replace(/\D/g, ''); return s ? `${s.slice(0, 5)}…${s.slice(-3)}` : 'VAZIO'; };
+    console.log(`🔑 Dono: env=${mask(config.owner?.number)} · dashboard=${mask(dbNum)} · lid=${dbLid ? 'OK' : 'VAZIO'} · extras=${Array.isArray(extras) ? extras.length : 0}`);
+  } catch {}
+
   const count = await Command.countDocuments();
   if (count === 0) {
     await Command.insertMany([

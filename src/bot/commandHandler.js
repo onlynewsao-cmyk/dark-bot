@@ -521,6 +521,23 @@ const _pvFreeNoticeAt = new Map();
 const PV_FREE_NOTICE_MS = 24 * 60 * 60 * 1000;
 const FREE_PV_AURA_LIMIT = 10;
 const _freePvAuraUsage = new Map();
+// Diagnóstico:1 log por remetente/dia quando o gate decide "free" — mostra o
+// número/LID recebido vs o configurado, para cruzar quando o dono não é
+// reconhecido. Só consola do servidor (nunca no chat).
+const _pvBlockLogAt = new Map();
+function _logBloqueioFree(sender, ctx, extra = {}) {
+  try {
+    const agora = Date.now();
+    const k = String(sender || ctx?.remoteJid || 'x');
+    if (agora - (_pvBlockLogAt.get(k) || 0) < PV_FREE_NOTICE_MS) return;
+    if (_pvBlockLogAt.size > 5000) _pvBlockLogAt.clear();
+    _pvBlockLogAt.set(k, agora);
+    console.warn('[PVFree] tratado como free:', JSON.stringify({
+      sender: sender || '-', lid: ctx?.senderLid || '-', jid: String(ctx?.remoteJid || '-').slice(0, 40),
+      ...extra,
+    }));
+  } catch {}
+}
 
 async function deveAvisarPvFree(chave, sender = '') {
   const key = String(chave || '');
@@ -647,13 +664,17 @@ async function responderAuraFreeLimitada(sock, msg, ctx, text, user, sender) {
     return;
   }
   const auraModes = require('../aura/auraModes');
-  const resposta = await auraModes.assistantRespond(String(text).slice(0, 700), {
+  const bruto = await auraModes.assistantRespond(String(text).slice(0, 700), {
     botName: config.bot?.name || 'DARK BOT', userName: ctx.pushName || 'utilizador',
     isGroup: false, remoteJid: ctx.remoteJid, senderNumber: sender,
     isOwner: false, isVip: false, isAdmin: false, prefix: config.bot?.prefix || '!',
     historyArray: [], groupContext: '', freePvLimited: true,
   });
-  await sock.sendMessage(ctx.remoteJid, { text: String(resposta || 'Não consegui responder agora. Tenta novamente mais tarde.') }, { quoted: msg });
+  // Mesmo sanitizador do caminho normal: remove raciocínio vazado, normaliza
+  // **negrito** para o formato do WhatsApp e mata asteriscos órfãos.
+  const resposta = require('../aura/auraSanitizer').limparResposta(bruto)
+    || 'Não consegui responder agora. Tenta novamente mais tarde.';
+  await sock.sendMessage(ctx.remoteJid, { text: String(resposta) }, { quoted: msg });
 }
 
 async function normalizarIdentidadePv(sock, msg, ctx) {
@@ -708,12 +729,14 @@ async function bloquearPvFreeForaSticker(sock, msg, ctx, text) {
     if (!detected && perguntaLivre && perguntaLivre.length <= 700 && !pareceComando(perguntaLivre) && !hasMediaPayload(msg?.message)) {
       // Free fala com AURA apenas no modo Assistente: texto, sem comandos,
       // mídia, automações ou acções de WhatsApp, até 10 perguntas/dia.
+      _logBloqueioFree(sender, ctx, { ownerEnv: config.owner?.number || '', ownerDb: ownerNumDB || '', ownerLid: ownerLid || '', extras: Array.isArray(ownerNumbers) ? ownerNumbers.length : 0 });
       await responderAuraFreeLimitada(sock, msg, ctx, perguntaLivre, user, sender);
       return true;
     }
 
     // A orientação comercial só é entregue uma vez por conta/24h para não
     // transformar tentativas repetidas em spam. O gate continua fechado.
+    _logBloqueioFree(sender, ctx, { ownerEnv: config.owner?.number || '', ownerDb: ownerNumDB || '', ownerLid: ownerLid || '', extras: Array.isArray(ownerNumbers) ? ownerNumbers.length : 0 });
     await avisarPvFree(sock, msg, ctx, detected?.prefix, noticeKey, sender);
     return true;
   } catch {

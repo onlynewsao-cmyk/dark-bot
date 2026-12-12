@@ -59,6 +59,9 @@ function limparResposta(txt) {
 
   for (const re of LEAK) t = t.replace(re, '');
   t = t.replace(/[_*]{1,2}\s*(ignora|nao responde|prefixo)[^_*]{0,80}[_*]{1,2}/gi, '');
+  // Markdown que o WhatsApp não renderiza: **x** → *x* (negrito) e
+  // asteriscos órfãos → '' — corrige respostas tipo 'a versão urban de **.'.
+  t = t.replace(/\*{2,}([^*\n]*[^\s*][^*\n]*)\*{2,}/g, '*$1*').replace(/\*{2,}/g, '');
   t = t.replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
 
   if (eVazamento(t) || !t || eSoPontuacao(t) || /^(?:se ele mandou|porém|mas o prompt|espera,)/i.test(t)) {
