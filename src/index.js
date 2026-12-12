@@ -6,7 +6,7 @@ const express = require('express');
 // ("erro do servidor interno").
 require('express-async-errors');
 const session = require('express-session');
-const MongoStore = require('connect-mongo');
+const { MongoStore } = require('connect-mongo');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
@@ -449,7 +449,7 @@ async function bootstrap() {
         message: `💥 500 ${req.method} ${req.originalUrl}: ${causa}`,
       });
     } catch (_) {}
-    const dono = req.session?.user?.role === 'owner' || req.query.diag === 'v1';
+    const dono = req.session?.user?.role === 'owner';
     if (req.path.startsWith('/api/')) {
       return res.status(500).json({
         error: 'Erro interno do servidor',
