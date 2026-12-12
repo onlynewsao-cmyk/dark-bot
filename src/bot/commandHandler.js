@@ -532,10 +532,14 @@ function _logBloqueioFree(sender, ctx, extra = {}) {
     if (agora - (_pvBlockLogAt.get(k) || 0) < PV_FREE_NOTICE_MS) return;
     if (_pvBlockLogAt.size > 5000) _pvBlockLogAt.clear();
     _pvBlockLogAt.set(k, agora);
-    console.warn('[PVFree] tratado como free:', JSON.stringify({
+    const linha = `[PVFree] ${JSON.stringify({
       sender: sender || '-', lid: ctx?.senderLid || '-', jid: String(ctx?.remoteJid || '-').slice(0, 40),
       ...extra,
-    }));
+    })}`;
+    console.warn('[PVFree] tratado como free:', linha.slice(8));
+    // Entra também no buffer do bot → visível no /api/bot/status (recentLogs)
+    // para o dono diagnosticar sem aceder à consola do servidor.
+    try { require('./whatsapp').getBot?.().log?.('warn', linha); } catch {}
   } catch {}
 }
 
@@ -682,13 +686,19 @@ async function normalizarIdentidadePv(sock, msg, ctx) {
   try {
     const ident = require('../aura/auraIdentidade');
     const resolved = await ident.identificar(sock, msg, ctx);
-    const numero = userManager.normalizeNumber(resolved?.numero || fallback);
+    // identificar() limpa `numero` quando é igual ao lid (um LID não é telefone).
+    // O fallback antigo re-injectava os dígitos do LID como se fossem número,
+    // e aí o gate comparava "213907088089212" com OWNER_NUMBER — nunca batia
+    // e o dono caía no modo free. Só usar o fallback se NÃO for o lid.
+    const direto = userManager.normalizeNumber(resolved?.numero || '');
+    const lidDigits = String(resolved?.lid || '').replace(/\D/g, '');
+    const numero = direto || (fallback && fallback !== lidDigits ? fallback : '');
     if (numero) {
       ctx.senderNumber = numero;
       ctx.senderJid = resolved?.jid || `${numero}@s.whatsapp.net`;
     }
     if (resolved?.lid) ctx.senderLid = String(resolved.lid);
-    return numero || fallback;
+    return numero;
   } catch { return fallback; }
 }
 

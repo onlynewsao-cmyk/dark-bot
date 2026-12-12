@@ -69,6 +69,8 @@ async function ensureOwnerUser() {
   }
 }
 
+let _ownerDiagLine = '';
+
 async function seedDefaults(conn) {
   if (!conn) return;
 
@@ -76,14 +78,17 @@ async function seedDefaults(conn) {
 
   // Diagnóstico do dono à arranque: o que ESTA instância vê (env + dashboard).
   // Serve para cruzar com o número/LID da conta que fala com o bot quando o
-  // dono não é reconhecido no PV.
+  // dono não é reconhecido no PV. Fica em _ownerDiagLine para também entrar
+  // no buffer do bot (recentLogs do /api/bot/status) quando o servidor sobe.
   try {
     const bcc = require('./bot/botConfigCache');
     const [dbNum, dbLid, extras] = await Promise.all([
       bcc.get('owner_number', ''), bcc.get('owner_lid', ''), bcc.get('owner_numbers', []),
     ]);
     const mask = (n) => { const s = String(n || '').replace(/\D/g, ''); return s ? `${s.slice(0, 5)}…${s.slice(-3)}` : 'VAZIO'; };
-    console.log(`🔑 Dono: env=${mask(config.owner?.number)} · dashboard=${mask(dbNum)} · lid=${dbLid ? 'OK' : 'VAZIO'} · extras=${Array.isArray(extras) ? extras.length : 0}`);
+    const extrasArr = Array.isArray(extras) ? extras : [];
+    _ownerDiagLine = `🔑 Dono: env=${mask(config.owner?.number)} · dashboard=${mask(dbNum)} · lid=${dbLid ? 'OK ' + String(dbLid).slice(0, 8) : 'VAZIO'} · extras=${extrasArr.length}${extrasArr.length ? ' (' + extrasArr.map(mask).join(',') + ')' : ''}`;
+    console.log(_ownerDiagLine);
   } catch {}
 
   const count = await Command.countDocuments();
@@ -501,6 +506,9 @@ async function bootstrap() {
       const hasAI = !!(process.env.GROQ_API_KEY || process.env.GEMINI_API_KEY);
       console.log(`🧠 IA:         ${hasAI ? 'configurada ✅' : 'sem chaves ⚠️ — defina GROQ_API_KEY no Render'}`);
       console.log(`${'='.repeat(55)}\n`);
+      // Diagnóstico do dono entra no buffer do bot → visível em
+      // GET /api/bot/status (recentLogs) sem aceder à consola do Render.
+      try { getBot(io).log('info', _ownerDiagLine || '🔑 Dono: (diagnóstico indisponível)'); } catch {}
       resolve();
     });
   });
