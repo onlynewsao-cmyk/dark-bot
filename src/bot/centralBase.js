@@ -254,6 +254,11 @@ async function carregarMongo() {
     for (const jid of Object.keys(state.grupos)) _marcarGrupoSujo(jid);
     _modoMongo = true; _loaded = true;
     if (_gruposDirty.size) _flushGruposMongo().catch(() => {});
+    // Países personalizados (!paisescentral) — fonte durável é o BotConfig.
+    try {
+      const pc = await require('../database/models/BotConfig').get('central_paises', null);
+      if (pc && typeof pc === 'object') state.paisesCustom = pc;
+    } catch {}
     console.log('[CENTRAL] base do MONGODB: ' + n + ' contactos, ' + Object.keys(state.grupos).length + ' grupos históricos');
     return true;
   } catch (e) { console.warn('[CENTRAL] carregarMongo:', String(e.message).slice(0, 80)); return false; }
@@ -479,6 +484,14 @@ const PAISES = [
 
 function dddDe(num) {
   const s = String(num || '').replace(/\D/g, '');
+  // Países personalizados (!paisescentral) têm prioridade sobre a tabela fixa.
+  const custom = (carregar().paisesCustom) || {};
+  for (const ddi of Object.keys(custom).sort((a, b) => b.length - a.length)) {
+    if (ddi && s.startsWith(ddi) && s.length > ddi.length) {
+      const area = s.slice(ddi.length, ddi.length + 2) || '-';
+      return { ddi, pais: custom[ddi], ddd: area, rotulo: `+${ddi} ${area}`.trim() };
+    }
+  }
   for (const p of PAISES) {
     if (s.startsWith(p.ddi)) {
       const resto = s.slice(p.ddi.length);
@@ -744,4 +757,25 @@ function contarLids() {
   return n;
 }
 
-module.exports = { carregar, guardar, capturarGrupo, capturarContactos, stats, fonteParaAdd, fontePorDdd, listarGruposHistoricos, marcarGrupoInativo, registarGruposVivos, remover, limpar, filhosComunidade, dddDe, contactosPorDdd, PAISES, carregarMongo, modoMongo, limparLids, contarLids, sincronizarUsuarios, usuariosNaFila };
+// ═══ Países personalizados — gerência via !paisescentral (só dono) ═══
+function setPaisesCustom(map) { carregar(); state.paisesCustom = map && typeof map === 'object' ? map : {}; }
+function paisesCustom() { carregar(); return { ...(state.paisesCustom || {}) }; }
+function gerirPaisCustom(ddi, nome) {
+  carregar();
+  const d = String(ddi || '').replace(/\D/g, '');
+  if (d.length < 1 || d.length > 4) return { ok: false, motivo: 'DDI inválido — usa 1 a 4 dígitos (ex.: 244).' };
+  const map = { ...(state.paisesCustom || {}) };
+  if (!nome) {
+    if (!map[d]) return { ok: false, motivo: `+${d} não está na lista de países personalizados.` };
+    delete map[d];
+  } else {
+    map[d] = String(nome).trim().slice(0, 40);
+  }
+  state.paisesCustom = map;
+  guardar();
+  // Persistência durável (o disco do Render é efémero).
+  try { require('../database/models/BotConfig').set('central_paises', map).catch(() => {}); } catch {}
+  return { ok: true, removido: !nome, map };
+}
+
+module.exports = { carregar, guardar, capturarGrupo, capturarContactos, stats, fonteParaAdd, fontePorDdd, listarGruposHistoricos, marcarGrupoInativo, registarGruposVivos, remover, limpar, filhosComunidade, dddDe, contactosPorDdd, PAISES, carregarMongo, modoMongo, limparLids, contarLids, sincronizarUsuarios, usuariosNaFila, participanteTelefone: _participanteTelefone, setPaisesCustom, paisesCustom, gerirPaisCustom };
