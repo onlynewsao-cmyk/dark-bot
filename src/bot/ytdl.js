@@ -693,6 +693,29 @@ async function extractAudioFromBuffer(inputBuf, bitrate = '128k') {
 // ═══════════════════════════════════════════════════════════════
 
 /** Busca + baixa áudio MP3 — 5 fallbacks */
+// v13.29: SOUNDCLOUD — "outra forma de baixar": catálogo enorme, SEM bot-check
+// do YouTube. Os uploads oficiais podem vir DRM, mas o yt-dlp salta-os e baixa
+// a seguinte (scsearch4 → até4 candidatas).
+async function soundcloudSearchDownload(query, quality = '128k') {
+  const outDir = path.join(os.tmpdir(), 'scdl');
+  fs.mkdirSync(outDir, { recursive: true });
+  const id = 'sc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  const out = path.join(outDir, `${id}.%(ext)s`);
+  // Algumas entradas podem falhar (DRM) sem abortar as outras — ignoramos o
+  // exit code e validamos pelos ficheiros produzidos.
+  await execFileAsync('yt-dlp', [
+    '--no-warnings', '-f', 'bestaudio/best', '--playlist-end', '4',
+    '-o', out, `scsearch4:${query}`,
+  ], { timeout: 75000, killSignal: 'SIGKILL' }).catch(() => {});
+  const file = fs.readdirSync(outDir).find(f => f.startsWith(id + '.') && !f.endsWith('.json') && !f.endsWith('.part'));
+  if (!file) throw new Error('sem resultado utilizável');
+  const raw = fs.readFileSync(path.join(outDir, file));
+  fs.promises.unlink(path.join(outDir, file)).catch(() => {});
+  if (raw.length < 10000) throw new Error('áudio curto');
+  const mp3buf = await extractAudioFromBuffer(raw, quality);
+  return { buffer: mp3buf, title: '', duration: 0, quality, source: 'SoundCloud' };
+}
+
 // v13.29: o bot-check do YouTube é INTERMITTENTE — se toda a cadeia falhou,
 // esperamos8 s e corremos uma segunda ronda completa antes de desistir.
 async function getAudio(query, quality = '128k') {
@@ -763,6 +786,15 @@ async function getAudioAttempt(query, quality = '128k') {
     }
   } else {
     errors.push('YouTube bloqueou IP; saltados ytdl-core/youtubei redundantes');
+  }
+
+  // 4b. SoundCloud (v13.29): se chegámos aqui, o YouTube não deu — o
+  // SoundCloud não tem bot-check e entrega o mesmo som de outra fonte.
+  if (meta.videoId || meta.title) {
+    try {
+      const r = await soundcloudSearchDownload(meta.title || String(query), quality);
+      return { ...meta, buffer: r.buffer, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'SoundCloud' };
+    } catch (e) { errors.push('SoundCloud: ' + e.message?.slice(0, 60)); }
   }
 
   // 5. Loader.to (legado)
