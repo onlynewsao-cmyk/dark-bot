@@ -148,16 +148,35 @@ module.exports = function registerFigAudioCases(registerCase) {
   registerCase(['figaudio', 'figsom', 'stickercomsom2'], async ({ sock, msg, ctx, reply, react }) => {
     const { ci, q } = citada(msg);
     const st = q && q.stickerMessage;
-    if (!st) return reply(`⚡ Responde a uma *figurinha* com *!figaudio* e ela volta com som.`);
-    const audio = lerAudio();
-    if (!audio) return reply('🔇 O dono ainda não definiu o áudio.\nO dono responde a um áudio com *!setaudio*.');
+    const vid = q && q.videoMessage;
+    if (!st && !vid) return reply(`⚡ Responde a uma *figurinha* — ou num *vídeo* (até 10s) — com *!figsom* e ela volta com som.`);
+    if (!vid && !lerAudio()) return reply('🔇 O dono ainda não definiu o áudio.\nO dono responde a um áudio com *!setaudio*. (Num vídeo, usa-se o som do próprio vídeo.)');
     react('🔊');
     try {
       const lib = B();
       aplicarPatch(lib.proto);
       const up = sock.waUploadToServer;
-      const webp = await marcar(await baixar(sock, ctx.remoteJid, ci, { stickerMessage: st }));
-      const animada = !!st.isAnimated;
+      let webp, animada, audio;
+      if (vid) {
+        // Vídeo → figurinha com o SOM DO PRÓPRIO vídeo (até 10s).
+        // Conversão reutiliza o pipeline provado do !sticker (stickerMaker.create).
+        const videoBuf = await baixar(sock, ctx.remoteJid, ci, { videoMessage: vid });
+        const cfg = (() => { try { return require('../../config'); } catch { return null; } })();
+        const stk = await require('../stickerMaker').create(videoBuf, {
+          botName: cfg?.bot?.name || 'DARK BOT', ownerName: cfg?.owner?.name || 'Dark Net', isVideo: true,
+        });
+        if (!stk || stk.length < 50) throw new Error('conversão do vídeo falhou');
+        webp = await marcar(stk);
+        animada = true;
+        let ogg = null;
+        try { ogg = await ffmpegConv(videoBuf, ['-vn', '-t', '10', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-b:a', '64k', '-f', 'ogg']); } catch {}
+        if (!ogg || ogg.length < 500) { react('❌'); return reply('❌ Não consegui extrair o som do vídeo.'); }
+        audio = { buffer: ogg, seconds: Math.min(10, Number(vid.seconds) || 10) };
+      } else {
+        webp = await marcar(await baixar(sock, ctx.remoteJid, ci, { stickerMessage: st }));
+        animada = !!st.isAnimated;
+        audio = lerAudio();
+      }
 
       // ── caminho A: áudio embutido no campo 26 (proto-patch) ──
       try {

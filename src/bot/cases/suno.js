@@ -16,6 +16,17 @@ const os = require('os');
 
 module.exports = function (registerCase) {
 
+  // Log que também entra no buffer do bot → visível em GET /api/bot/status
+  // (recentLogs). Sem isto, os erros do !suno só iam para a consola do Render.
+  function logSuno(level, msg) {
+    try {
+      const b = require('../whatsapp').getBot?.();
+      if (b && typeof b.log === 'function') { b.log(level, msg); return; } // já escreve na consola
+    } catch {}
+    const fn = level === 'error' ? console.error : console.log;
+    fn(msg);
+  }
+
   // ═══ HELPERS INTERNOS ═══
 
   async function extractClipId(url) {
@@ -203,7 +214,7 @@ module.exports = function (registerCase) {
     try {
       // 1. Extrair clip ID
       const { clipId, songUrl } = await extractClipId(url);
-      console.log(`[SUNO] clipId=${clipId}`);
+      logSuno('info', `[SUNO] clipId=${clipId}`);
 
       // 2. Download + metadados em paralelo
       const [metadata, audio] = await Promise.all([
@@ -218,7 +229,7 @@ module.exports = function (registerCase) {
         })()
       ]);
 
-      console.log(`[SUNO] download=${audio.buffer.length} bytes source=${audio.source}`);
+      logSuno('info', `[SUNO] download=${audio.buffer.length} bytes source=${audio.source}`);
 
       // 3. Converter M4A → MP3
       let finalBuffer = audio.buffer;
@@ -228,7 +239,7 @@ module.exports = function (registerCase) {
         const mp3 = await convertToMp3(audio.buffer);
         if (mp3 && mp3.length > 10000) {
           finalBuffer = mp3;
-          console.log(`[SUNO] convertido ${audio.buffer.length}→${mp3.length} bytes`);
+          logSuno('info', `[SUNO] convertido ${audio.buffer.length}→${mp3.length} bytes`);
         }
       }
 
@@ -258,7 +269,7 @@ module.exports = function (registerCase) {
 
       try {
         await tryAudio();
-        console.log('[SUNO] áudio inline enviado');
+        logSuno('info', '[SUNO] áudio inline enviado');
       } catch (audioErr) {
         console.warn('[SUNO] áudio falhou:', audioErr.message?.slice(0, 80));
         try {
@@ -290,14 +301,14 @@ module.exports = function (registerCase) {
       sock.sendMessage(from, { react: { text: '✅', key: m.key } });
 
     } catch (e) {
-      console.error('[SUNO ERROR]', e.message);
+      logSuno('error', `[SUNO ERROR] ${e.message}`);
       sock.sendMessage(from, { react: { text: '❌', key: m.key } });
 
       let errMsg = '❌ ';
       if (e.message === 'download_failed') {
         errMsg += 'Suno encriptado. Instala sunodl no servidor.';
       } else if (e.message.includes('Link')) {
-        errMsg += 'Link inválido. \`!suno https://suno.com/s/abc\`';
+        errMsg += 'Link inválido — formato: suno.com/s/CODIGO ou suno.com/song/uuid';
       } else if (e.message.includes('404')) {
         errMsg += 'Música não encontrada.';
       } else {

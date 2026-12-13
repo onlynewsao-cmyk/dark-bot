@@ -87,7 +87,15 @@ async function seedDefaults(conn) {
     ]);
     const mask = (n) => { const s = String(n || '').replace(/\D/g, ''); return s ? `${s.slice(0, 5)}…${s.slice(-3)}` : 'VAZIO'; };
     const extrasArr = Array.isArray(extras) ? extras : [];
-    _ownerDiagLine = `🔑 Dono: env=${mask(config.owner?.number)} · dashboard=${mask(dbNum)} · lid=${dbLid ? 'OK ' + String(dbLid).slice(0, 8) : 'VAZIO'} · extras=${extrasArr.length}${extrasArr.length ? ' (' + extrasArr.map(mask).join(',') + ')' : ''}`;
+    // Dependências de download — é isto que se quer ver no /api/bot/status
+    // quando o dono diz "não baixa música" (falta de binário vs. outra coisa).
+    let ytdlp = 'AUSENTE';
+    try { ytdlp = require('child_process').execSync('yt-dlp --version', { stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).toString().trim().slice(0, 12); } catch {}
+    let sunodl = 'AUSENTE';
+    try { if (require('fs').existsSync(path.join(process.cwd(), 'node_modules', 'sunodl', 'bin', 'sunodl.js'))) sunodl = 'ok'; } catch {}
+    let ffmpegs = 'AUSENTE';
+    try { require('ffmpeg-static'); ffmpegs = 'ok'; } catch {}
+    _ownerDiagLine = `🔑 Dono: env=${mask(config.owner?.number)} · dashboard=${mask(dbNum)} · lid=${dbLid ? 'OK ' + String(dbLid).slice(0, 8) : 'VAZIO'} · extras=${extrasArr.length}${extrasArr.length ? ' (' + extrasArr.map(mask).join(',') + ')' : ''} · deps: yt-dlp=${ytdlp} sunodl=${sunodl} ffmpeg-static=${ffmpegs}`;
     console.log(_ownerDiagLine);
   } catch {}
 
