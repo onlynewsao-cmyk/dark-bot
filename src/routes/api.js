@@ -172,6 +172,19 @@ module.exports = function (io) {
     let ytBytes = 0; try { ytBytes = fs.statSync(ytOut).size; fs.unlinkSync(ytOut); } catch {}
     checks.ytDlpDownload = { ok: r4.ok && ytBytes > 10000, ms: r4.ms, bytes: ytBytes, err: r4.err };
 
+    //4b) motor REAL do bot (!play/!ytd/!som): Piped → yt-dlp → ytdl-core → youtubei.js
+    //    É este que os comandos usam — o yt-dlp cru pode estar bloqueado e o motor
+    //    ainda assim baixar via Piped (proxy com IP próprio).
+    try {
+      const t0 = Date.now();
+      const ytdl = require('../bot/ytdl');
+      const r = await Promise.race([
+        ytdl.getAudio('https://www.youtube.com/watch?v=jNQXAC9IVRw', '128k'),
+        new Promise((_, rej) => setTimeout(() => rej(new Error('timeout80s')), 80000)),
+      ]);
+      checks.musicEngine = { ok: !!(r && r.buffer && r.buffer.length > 10000), ms: Date.now() - t0, bytes: (r && r.buffer && r.buffer.length) || 0, source: r && r.source, title: String((r && r.title) || '').slice(0, 60) };
+    } catch (e) { checks.musicEngine = { ok: false, err: String(e.message || e).slice(0, 250) }; }
+
     //5) ffmpeg-static
     try { require('ffmpeg-static'); checks.ffmpegStatic = { ok: true }; } catch (e) { checks.ffmpegStatic = { ok: false, err: String(e).slice(0, 150) }; }
 
