@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>DARK BOT — projecto de automação para WhatsApp</title>
+  <meta name="description" content="DARK BOT: projecto open-source de automação para WhatsApp em Node.js — engine de downloads, figurinhas, diagnóstico e dashboard.">
+  <link rel="canonical" href="https://darknet.is-a.dev/">
+  <style>
+    :root{--ink:#eef2ff;--mut:#9aa4c7;--acc:#7c9cff;--bg:#0b1020;--card:#131a33;--line:#26304f}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(1000px 500px at80% -10%,#1d2a5e55,transparent),var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;line-height:1.55}
+    .wrap{width:min(880px,calc(100% - 40px));margin:auto;padding:56px 0 70px}
+    .tag{display:inline-block;border:1px solid var(--line);background:#0e1530;color:#a9b6ff;border-radius:999px;padding:6px 12px;font-size:.8rem;font-weight:700;letter-spacing:.04em}
+    h1{font-size:clamp(2rem,5vw,3.2rem);letter-spacing:-.04em;margin:18px 0 10px}
+    h1 span{color:var(--acc)}
+    p.lead{color:var(--mut);font-size:1.05rem;max-width:640px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:30px 0}
+    .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+    .card b{display:block;margin-bottom:6px;font-size:.98rem}
+    .card span{color:var(--mut);font-size:.9rem}
+    .stack{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+    .chip{border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:.8rem;color:#c6d0f5;background:#0e1530;font-family:ui-monospace,monospace}
+    h2{font-size:1.25rem;margin:34px 0 10px;letter-spacing:-.02em}
+    ul{color:var(--mut);padding-left:20px}li{margin:6px 0}li b{color:var(--ink)}
+    .foot{margin-top:40px;border-top:1px solid var(--line);padding-top:18px;color:var(--mut);font-size:.85rem;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px}
+    a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+    code{background:#0e1530;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.85em}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="tag">● projecto activo · software livre</span>
+    <h1>DARK <span>BOT</span></h1>
+    <p class="lead">Projecto de automação para WhatsApp construído em Node.js: engine de downloads multi-fallback, pipeline de figurinhas com áudio, dashboard do operador e diagnóstico embutido — tudo corre num único serviço containerizado.</p>
+
+    <div class="grid">
+      <div class="card"><b>🛰️ Engine de downloads</b><span>Cadeia multi-fallback (Piped → yt-dlp → ytdl-core → youtubei.js) com detecção automática de bloqueio e rotação de motores; integração Suno via <code>sunodl</code>.</span></div>
+      <div class="card"><b>🎨 Pipeline de mídia</b><span>Figurinhas WebP animadas com áudio Opus embutido (proto-patch + fallback sticker), conversão ffmpeg estático, cartões de música com capa.</span></div>
+      <div class="card"><b>🩺 Diagnóstico embutido</b><span><code>GET /api/debug/downloads</code> testa os6 motores a partir de dentro do contentor; backup diário automático do Mongo em gzip com retenção de7 dias.</span></div>
+      <div class="card"><b>🏗️ Infra</b><span>Docker (node:22-slim), volume persistente, health-checks HTTP, deploy contínuo a partir do GitHub, sessão WhatsApp distribuída em MongoDB.</span></div>
+    </div>
+
+    <h2>Stack</h2>
+    <div class="stack">
+      <span class="chip">Node.js22</span><span class="chip">Express</span><span class="chip">Baileys (WhatsApp Web)</span>
+      <span class="chip">MongoDB</span><span class="chip">EJS</span><span class="chip">ffmpeg-static</span>
+      <span class="chip">yt-dlp</span><span class="chip">Docker</span><span class="chip">Northflank</span>
+    </div>
+
+    <h2>Componentes</h2>
+    <ul>
+      <li><b>Serviço único</b> — API REST + dashboard + bot num processo, exposto numa porta com readiness/liveness probes.</li>
+      <li><b>2500+ comandos</b> registados dinamicamente por módulos de casos (<code>caseHandler</code>) com overrides persistidos.</li>
+      <li><b>Segredos só em env</b> — nada versionado; diagnóstico de dependências no arranque (yt-dlp, sunodl, ffmpeg-static).</li>
+      <li><b>Backups</b> — export gzip diário de todas as coleções para volume persistente, retenção7 dias.</li>
+    </ul>
+
+    <div class="foot">
+      <span>© <span id="y"></span> DARK BOT · projecto de engenharia de software</span>
+      <span><a href="https://p01--dark-bot--f5dq7fptkmfj.code.run/">estado do serviço</a></span>
+    </div>
+  </div>
+  <script>document.getElementById('y').textContent=new Date().getFullYear()</script>
+</body>
+</html>

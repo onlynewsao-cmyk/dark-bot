@@ -67,8 +67,15 @@ router.get('/', async (req, res) => {
       { id: 'trimestral', nome: 'Trimestral', emoji: '🏆', dias: 90, preco: 'A partir de 12.000 Kz' },
     ];
   }
+  // darknet.is-a.dev serve a página neutra de projecto (TOS do is-a.dev:
+  // sem conteúdo comercial); o code.run continua com a landing de planos.
+  const host = String(req.headers.host || '');
+  if (host.includes('darknet.is-a.dev')) return res.render('project', { title: 'DARK BOT — projecto' });
   res.render('landing', { title: 'Automação para WhatsApp', plans });
 });
+
+// ===== PROJECT — página pública neutra (documentação do projecto) =====
+router.get('/project', (req, res) => res.render('project', { title: 'DARK BOT — projecto' }));
 
 // ===== LOGIN =====
 router.get('/login', (req, res) => {
