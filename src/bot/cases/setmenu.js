@@ -23,8 +23,21 @@ const os = require('os');
 const menuMediaPolicy = require('../menuMediaPolicy');
 
 const ROOT = path.join(__dirname, '..', '..', '..');
-const MEDIA_DIR = path.join(ROOT, 'assets', 'menu-media');
-const LOGOS_DIR = path.join(ROOT, 'configs', 'LOGOS');
+// v7.60+ — assets do menu escritos em runtime passam para data/ (volume
+// persistente na Northflank); configs/ e assets/ do repo perdem-se em cada
+// redeploy. Os defaults do repo são migrados na primeira arranque.
+const MEDIA_DIR = path.join(ROOT, 'data', 'menu-media');
+const LOGOS_DIR = path.join(ROOT, 'data', 'LOGOS');
+try {
+  fs.mkdirSync(LOGOS_DIR, { recursive: true });
+  const defLogos = path.join(ROOT, 'configs', 'LOGOS');
+  if (fs.existsSync(defLogos)) {
+    for (const f of fs.readdirSync(defLogos)) {
+      const t = path.join(LOGOS_DIR, f);
+      if (!fs.existsSync(t)) fs.copyFileSync(path.join(defLogos, f), t);
+    }
+  }
+} catch (e) { console.error('[LOGOS migração]', e.message); }
 
 const TARGETS = {
   // ── MENU PRINCIPAL (carousel) — suporta foto/vídeo/GIF que reproduz como GIF

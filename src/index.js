@@ -595,6 +595,8 @@ async function bootstrap() {
   // Scheduler + Cache refresh
   if (conn) {
     scheduler.start();
+    // Backup diário do Mongo → data/backups (Atlas M0 sem backups próprios)
+    try { require('./bot/mongoBackup').startScheduler(); } catch (e) { console.error('[BACKUP init]', e.message); }
     // Carrega o cache de configurações na inicialização
     botConfigCache.refresh().catch(() => {});
     // Refresh automático a cada 5 minutos

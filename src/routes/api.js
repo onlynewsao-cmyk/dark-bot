@@ -175,6 +175,14 @@ module.exports = function (io) {
     //5) ffmpeg-static
     try { require('ffmpeg-static'); checks.ffmpegStatic = { ok: true }; } catch (e) { checks.ffmpegStatic = { ok: false, err: String(e).slice(0, 150) }; }
 
+    //6) ?backup=1 — executa o backup do Mongo agora (teste manual)
+    if (req.query.backup) {
+      try {
+        const r = await require('../bot/mongoBackup').runBackup();
+        checks.mongoBackup = { ok: true, bytes: r.bytes, cols: r.cols, file: path.basename(r.file) };
+      } catch (e) { checks.mongoBackup = { ok: false, err: String(e.message || e).slice(0, 200) }; }
+    }
+
     res.json({ when: new Date().toISOString(), host: require('os').hostname(), checks });
   });
 
