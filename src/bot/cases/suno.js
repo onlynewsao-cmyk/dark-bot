@@ -39,9 +39,9 @@ module.exports = function (registerCase) {
         headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
       });
       
-      const finalUrl = resp.url;
+      const finalUrl = resp.url || '';
       const clipId = finalUrl.match(/\/song\/([a-f0-9-]+)/)?.[1];
-      if (!clipId) throw new Error('Não consegui encontrar a música');
+      if (!clipId) throw new Error(`redirect não lido (status=${resp.status} → ${finalUrl.slice(0, 80) || 'sem url'})`);
       return { clipId, songUrl: finalUrl };
     }
     
@@ -82,7 +82,9 @@ module.exports = function (registerCase) {
 
   async function trySunodl(clipId) {
     return new Promise((resolve) => {
-      const outFile = path.join(os.tmpdir(), `suno-${clipId}-${Date.now()}.m4a`);
+      // aceita clip_id OU link share directo → nome de ficheiro sempre seguro
+      const tag = String(clipId).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'x';
+      const outFile = path.join(os.tmpdir(), `suno-${tag}-${Date.now()}.m4a`);
       const sunodlPath = path.join(process.cwd(), 'node_modules', 'sunodl', 'bin', 'sunodl.js');
       
       if (!fs.existsSync(sunodlPath)) {
@@ -212,22 +214,34 @@ module.exports = function (registerCase) {
     sock.sendMessage(from, { react: { text: '⏳', key: m.key } });
 
     try {
-      // 1. Extrair clip ID
-      const { clipId, songUrl } = await extractClipId(url);
-      logSuno('info', `[SUNO] clipId=${clipId}`);
+      // 1. Clip ID — Opcional. A página do Suno pode bloquear o IP do servidor
+      //    (Cloudflare); nesse caso seguimos com o link directo (o sunodl aceita
+      //    /s/ e /song/ — testado). Nunca matamos o pedido por causa disto.
+      let clipId = null;
+      try {
+        const ex = await extractClipId(url);
+        clipId = ex.clipId;
+        logSuno('info', `[SUNO] clipId=${clipId}`);
+      } catch (e) {
+        if (!url.includes('/s/') && !url.includes('/song/')) throw e;
+        logSuno('warn', `[SUNO] clipId não lido (${e.message}) — a tentar sunodl com o link directo`);
+      }
 
-      // 2. Download + metadados em paralelo
-      const [metadata, audio] = await Promise.all([
-        fetchMetadata(clipId),
-        (async () => {
-          // sunodl → API encriptada
-          let result = await trySunodl(clipId);
-          if (result) return result;
+      // 2. Download (clip_id → link directo → API encriptada) + metadados
+      //    opcionais em paralelo (página bloqueada não derruba o download)
+      const downloadP = (async () => {
+        let result = clipId ? await trySunodl(clipId) : null;
+        if (!result) result = await trySunodl(url);
+        if (result) return result;
+        if (clipId) {
           result = await tryEncryptedApi(clipId);
           if (result) return result;
-          throw new Error('download_failed');
-        })()
-      ]);
+        }
+        throw new Error('download_failed');
+      })();
+      const metadataP = clipId ? fetchMetadata(clipId).catch(() => null) : Promise.resolve(null);
+      const [meta0, audio] = await Promise.all([metadataP, downloadP]);
+      const metadata = meta0 || { title: 'suno-audio', artist: 'Suno AI', imageUrl: null };
 
       logSuno('info', `[SUNO] download=${audio.buffer.length} bytes source=${audio.source}`);
 
