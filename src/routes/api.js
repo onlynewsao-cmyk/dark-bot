@@ -121,6 +121,58 @@ module.exports = function (io) {
   // ===== BOT =====
   router.get('/bot/status', requireApiAuth, (req, res) => res.json(require('../middleware/controlAccess').statusForUser(getBot(io).getStatus(), req.session.user)));
 
+  // ── Diagnóstico de downloads (só dono) — testa os motores DE DENTRO do servidor ──
+  // Verifica: yt-dlp instalado · página Suno acessível (Cloudflare?) · sunodl
+  // download real · yt-dlp download real · ffmpeg-static. Para saber porque é
+  // que "não baixa" num host novo (Render/Northflank) sem adivinhar.
+  router.get('/debug/downloads', requireApiOwner, async (req, res) => {
+    const { execFile } = require('child_process');
+    const os = require('os');
+    const path = require('path');
+    const fs = require('fs');
+    const checks = {};
+    const run = (cmd, args, ms) => new Promise((r) => {
+      const t0 = Date.now();
+      execFile(cmd, args, { timeout: ms, maxBuffer: 8 * 1024 * 1024 }, (err, stdout, stderr) => {
+        r({ ok: !err, ms: Date.now() - t0, out: String(stdout || '').trim().slice(0, 300), err: String((err && err.message) || stderr || '').slice(0, 300) });
+      });
+    });
+
+    //1) yt-dlp presente?
+    checks.ytDlpVersion = await run('yt-dlp', ['--version'], 8000);
+
+    //2) página do Suno acessível a partir deste IP? (era isto que o Render bloqueava)
+    try {
+      const t0 = Date.now();
+      const r1 = await fetch('https://suno.com/s/LcBFFyZvMjjBGy30', {
+        redirect: 'follow',
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT10.0; Win64; x64) AppleWebKit/537.36' },
+        signal: AbortSignal.timeout(12000),
+      });
+      checks.sunoPage = { ok: r1.status === 200 && /\/song\//.test(String(r1.url)), status: r1.status, finalUrl: String(r1.url).slice(0, 140), ms: Date.now() - t0 };
+    } catch (e) { checks.sunoPage = { ok: false, err: String(e).slice(0, 200) }; }
+
+    //3) sunodl — download real
+    const sunodlPath = path.join(process.cwd(), 'node_modules', 'sunodl', 'bin', 'sunodl.js');
+    if (fs.existsSync(sunodlPath)) {
+      const out = path.join(os.tmpdir(), `dbg-suno-${Date.now()}.m4a`);
+      const r3 = await run(process.execPath, [sunodlPath, 'https://suno.com/s/LcBFFyZvMjjBGy30', '-o', out], 30000);
+      let size = 0; try { size = fs.statSync(out).size; fs.unlinkSync(out); } catch {}
+      checks.sunodl = { ok: r3.ok && size > 100000, ms: r3.ms, bytes: size, err: r3.err };
+    } else checks.sunodl = { ok: false, err: 'sunodl não instalado' };
+
+    //4) yt-dlp — download real (vídeo curto do YouTube)
+    const ytOut = path.join(os.tmpdir(), `dbg-yt-${Date.now()}.bin`);
+    const r4 = await run('yt-dlp', ['-f', 'bestaudio/best', '-o', ytOut, '--no-playlist', 'https://www.youtube.com/watch?v=jNQXAC9IVRw'], 45000);
+    let ytBytes = 0; try { ytBytes = fs.statSync(ytOut).size; fs.unlinkSync(ytOut); } catch {}
+    checks.ytDlpDownload = { ok: r4.ok && ytBytes > 10000, ms: r4.ms, bytes: ytBytes, err: r4.err };
+
+    //5) ffmpeg-static
+    try { require('ffmpeg-static'); checks.ffmpegStatic = { ok: true }; } catch (e) { checks.ffmpegStatic = { ok: false, err: String(e).slice(0, 150) }; }
+
+    res.json({ when: new Date().toISOString(), host: require('os').hostname(), checks });
+  });
+
   // v7.44 — chamadas VoIP no socket principal (substitui callbot/liveVoip)
   router.get('/voip/calls', requireApiAuth, (req, res) => {
     const voip = require('../bot/callVoip');
