@@ -154,6 +154,11 @@ router.get('/igapi', requireOwner, (req, res) => {
   res.render('dashboard/igapi', { title: 'IG APIs' });
 });
 
+// Ligação Facebook (Páginas) + publicação/agendamento — ver /api/fb/*
+router.get('/facebook', requireOwner, (req, res) => {
+  res.render('dashboard/facebook', { title: 'Facebook' });
+});
+
 router.get('/settings', requireOwner, async (req, res) => {
   const all = await BotConfig.find().catch(() => []);
   const settings = {};

@@ -1,0 +1,236 @@
+<%- include('../partials/head') %>
+<div class="app-shell">
+  <%- include('../partials/sidebar') %>
+  <main class="main">
+    <header class="page-header">
+      <div>
+        <h1>📘 Facebook · Páginas</h1>
+        <p class="muted">Liga a tua Página do Facebook e publica ou agenda posts a partir do painel</p>
+      </div>
+      <button class="btn btn-secondary" onclick="loadAll()">🔄 Actualizar</button>
+    </header>
+
+    <div class="card" style="border-color:#e0a33c55;background:#2a1f0d33">
+      <h2>⚠️ Sobre GRUPOS</h2>
+      <p class="muted small">
+        A Meta <b>removeu a Groups API em22 de Abril de2024</b> (<code>publish_to_groups</code> — changelog Graph API v19.0):
+        <b>nenhuma app do mundo pode publicar em grupos de Facebook via API</b> (nem Buffer, nem Hootsuite — só ferramentas nativas do Facebook).
+        Isto não é configuração nossa — é o fim da permissão do lado da Meta.
+      </p>
+      <p class="muted small">
+        <b>Alternativas oficiais:</b> (1) torna a tua <b>Página admin do grupo</b> e usa <i>Partilhar → Partilhar num grupo</i> no Facebook;
+        (2) publica na Página por aqui e partilha manualmente para os grupos;
+        (3) agendamento nativo do grupo (só para admins, no próprio Facebook).
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>🔑 Ligar página</h2>
+      <div class="form-grid">
+        <div>
+          <h3 class="muted">Método A · Token directo (instantâneo)</h3>
+          <div class="form-group">
+            <label>Page ID</label>
+            <input type="text" id="mPageId" placeholder="1234567890" />
+          </div>
+          <div class="form-group">
+            <label>Page Access Token</label>
+            <input type="text" id="mToken" placeholder="EAAG..." />
+          </div>
+          <div class="form-group">
+            <label>Nome da página (opcional)</label>
+            <input type="text" id="mName" placeholder="A minha página" />
+          </div>
+          <button class="btn btn-primary" onclick="manualConnect()">🔗 Ligar esta página</button>
+          <p class="muted small">
+            Como obter: abre o <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Explorador de Gráficos</a>
+            → aplica as permissões <code>pages_show_list</code>, <code>pages_read_engagement</code>, <code>pages_manage_posts</code>
+            → corre <code>/me/accounts?fields=id,name,access_token</code> → copia o <code>access_token</code> da tua página e o <code>id</code>.
+          </p>
+        </div>
+        <div>
+          <h3 class="muted">Método B · Login automático (OAuth)</h3>
+          <div class="form-group">
+            <label>App ID (developers.facebook.com)</label>
+            <input type="text" id="oAppId" placeholder="123456789012345" />
+          </div>
+          <div class="form-group">
+            <label>App Secret</label>
+            <input type="password" id="oAppSecret" placeholder="••••••••" />
+          </div>
+          <button class="btn btn-secondary" onclick="saveApp()">💾 Guardar credenciais</button>
+          <a class="btn btn-primary" id="oauthBtn" href="/api/fb/connect" style="margin-left:8px">fb Ligar com Facebook</a>
+          <p class="muted small">
+            Cria uma app em <a href="https://developers.facebook.com/apps/" target="_blank" rel="noopener">developers.facebook.com</a>
+            (tipo <b>Business</b>) e regista este redirect URI: <code id="cbUri"></code>
+          </p>
+        </div>
+      </div>
+
+      <h3 style="margin-top:18px">Páginas ligadas</h3>
+      <div id="pagesList" class="muted small">A carregar…</div>
+      <button class="btn btn-secondary btn-sm" style="margin-top:8px" onclick="disconnect()">🔌 Desligar tudo</button>
+    </div>
+
+    <div class="card">
+      <h2>✍️ Publicar</h2>
+      <div class="form-group">
+        <label>Página</label>
+        <select id="pubPage"></select>
+      </div>
+      <div class="form-group">
+        <label>Mensagem</label>
+        <textarea id="pubMsg" rows="4" placeholder="Escreve o teu post…"></textarea>
+      </div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Foto (upload, opcional)</label>
+          <input type="file" id="pubFile" accept="image/*" />
+        </div>
+        <div class="form-group">
+          <label>…ou URL de imagem/vídeo</label>
+          <input type="text" id="pubUrl" placeholder="https://…jpg|.mp4" />
+        </div>
+      </div>
+      <div class="form-grid">
+        <button class="btn btn-primary" onclick="publishNow()">🚀 Publicar agora</button>
+        <div class="form-group" style="display:flex;gap:8px;align-items:flex-end">
+          <input type="datetime-local" id="pubWhen" />
+          <button class="btn btn-secondary" onclick="schedulePost()">⏰ Agendar</button>
+        </div>
+      </div>
+      <p id="pubResult" class="muted small"></p>
+    </div>
+
+    <div class="card">
+      <h2>🗓️ Fila e histórico</h2>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Quando</th><th>Página</th><th>Mensagem</th><th>Estado</th><th></th></tr></thead>
+          <tbody id="postsBody"><tr><td colspan="5" class="muted">Sem posts</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+  const qs = new URLSearchParams(location.search);
+  if (qs.get('fb') === 'ok') alert('✅ Ligado! Páginas encontradas: ' + (qs.get('n') || '0'));
+  if (qs.get('fb') === 'erro') alert('❌ Ligação falhou: ' + (qs.get('msg') || 'verifique App ID/Secret e redirect URI'));
+  document.getElementById('cbUri').textContent = location.origin + '/api/fb/callback';
+
+  async function api(path, opts) {
+    const r = await fetch('/api/fb' + path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts || {}));
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || ('HTTP ' + r.status));
+    return d;
+  }
+
+  let PAGES = [];
+  async function loadStatus() {
+    try {
+      const st = await api('/status');
+      PAGES = st.pages || [];
+      const pl = document.getElementById('pagesList');
+      pl.innerHTML = PAGES.length
+        ? PAGES.map(p => `<div>✅ <b>${p.name}</b> <code class="muted">${p.id}</code></div>`).join('')
+        : '<span class="muted">Nenhuma página ligada ainda.</span>';
+      const sel = document.getElementById('pubPage');
+      sel.innerHTML = PAGES.length ? PAGES.map(p => `<option value="${p.id}">${p.name}</option>`).join('') : '<option value="">— ligue uma página —</option>';
+      if (st.appId) { document.getElementById('oAppId').value = '(guardado)'; document.getElementById('oAppSecret').value = st.appSecret ? '(guardado)' : ''; }
+    } catch (e) { document.getElementById('pagesList').textContent = 'Erro: ' + e.message; }
+  }
+
+  async function loadPosts() {
+    try {
+      const d = await api('/posts');
+      const rows = (d.posts || []).map(p => {
+        const quando = new Date(p.scheduledFor).toLocaleString('pt-BR');
+        const msg = (p.message || '').slice(0, 60);
+        let estado = '⏳ pendente';
+        if (p.sent && !p.error) estado = '✅ enviado';
+        else if (p.error) estado = '❌ ' + p.error.slice(0, 60);
+        const btn = (!p.sent) ? `<button class="btn btn-secondary btn-sm" onclick="cancelPost('${p._id}')">✕</button>` : '';
+        return `<tr><td>${quando}</td><td>${p.pageName || p.pageId}</td><td>${msg}</td><td>${estado}</td><td>${btn}</td></tr>`;
+      });
+      document.getElementById('postsBody').innerHTML = rows.length ? rows.join('') : '<tr><td colspan="5" class="muted">Sem posts</td></tr>';
+    } catch (e) { /* silencioso */ }
+  }
+
+  async function manualConnect() {
+    try {
+      const d = await api('/connect/manual', { method: 'POST', body: JSON.stringify({
+        pageId: document.getElementById('mPageId').value.trim(),
+        token: document.getElementById('mToken').value.trim(),
+        pageName: document.getElementById('mName').value.trim(),
+      })});
+      alert('✅ Página ligada: ' + d.page.name);
+      loadStatus();
+    } catch (e) { alert('❌ ' + e.message); }
+  }
+
+  async function saveApp() {
+    try {
+      await api('/config', { method: 'POST', body: JSON.stringify({
+        appId: document.getElementById('oAppId').value.trim(),
+        appSecret: document.getElementById('oAppSecret').value.trim(),
+      })});
+      alert('✅ Credenciais guardadas — clique em "Ligar com Facebook"');
+    } catch (e) { alert('❌ ' + e.message); }
+  }
+
+  async function publishNow() {
+    const res = document.getElementById('pubResult');
+    res.textContent = 'A publicar…';
+    try {
+      const fd = new FormData();
+      fd.append('message', document.getElementById('pubMsg').value);
+      fd.append('pageId', document.getElementById('pubPage').value);
+      const f = document.getElementById('pubFile').files[0];
+      if (f) fd.append('file', f);
+      else {
+        const u = document.getElementById('pubUrl').value.trim();
+        if (u) { fd.append('mediaUrl', u); fd.append('mediaType', /\.(mp4|mov|webm)(\?|$)/i.test(u) ? 'video' : 'photo'); }
+      }
+      const r = await fetch('/api/fb/publish', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || 'falhou');
+      res.innerHTML = '✅ Publicado! ' + (d.link ? `<a href="${d.link}" target="_blank" rel="noopener">${d.link}</a>` : '');
+      loadPosts();
+    } catch (e) { res.textContent = '❌ ' + e.message; }
+  }
+
+  async function schedulePost() {
+    const res = document.getElementById('pubResult');
+    try {
+      const when = document.getElementById('pubWhen').value;
+      const d = await api('/schedule', { method: 'POST', body: JSON.stringify({
+        message: document.getElementById('pubMsg').value,
+        pageId: document.getElementById('pubPage').value,
+        mediaUrl: document.getElementById('pubUrl').value.trim(),
+        mediaType: /\.(mp4|mov|webm)(\?|$)/i.test(document.getElementById('pubUrl').value) ? 'video' : 'photo',
+        when: when,
+      })});
+      res.textContent = '⏰ Agendado para ' + new Date(when).toLocaleString('pt-BR');
+      loadPosts();
+    } catch (e) { res.textContent = '❌ ' + e.message; }
+  }
+
+  async function cancelPost(id) {
+    if (!confirm('Cancelar este post?')) return;
+    await api('/posts/' + id, { method: 'DELETE' });
+    loadPosts();
+  }
+
+  async function disconnect() {
+    if (!confirm('Desligar todas as páginas?')) return;
+    await api('/disconnect', { method: 'POST' });
+    loadStatus();
+  }
+
+  function loadAll() { loadStatus(); loadPosts(); }
+  loadAll();
+  setInterval(loadPosts, 30000);
+</script>
+<%- include('../partials/footer') %>

@@ -17,6 +17,7 @@ const DecryptLog = require('../database/models/DecryptLog');
 const decrypter = require('../decrypter');
 const { formatForWhatsApp } = require('../decrypter/formatter');
 const config = require('../config');
+const crypto = require('crypto');
 const ai = require('../bot/ai');
 const prefixManager = require('../bot/prefixManager');
 const CommandOverride = require('../database/models/CommandOverride');
@@ -197,6 +198,188 @@ module.exports = function (io) {
     }
 
     res.json({ when: new Date().toISOString(), host: require('os').hostname(), checks });
+  });
+
+  // ═══════════════════════════════════════════════════════════════
+  // FACEBOOK — LIGAÇÃO DE PÁGINAS + PUBLICAÇÃO (dashboard)
+  // GRUPOS: impossível via API desde22/Abril/2024 — a Meta removeu a
+  // Groups API e publish_to_groups de TODAS as versões do Graph API
+  // (changelog v19.0). Nenhuma app pode publicar em grupos; só Pages.
+  // ═══════════════════════════════════════════════════════════════
+  const FbPost = require('../database/models/FbPost');
+  const FB_VER = process.env.FB_GRAPH_VERSION || 'v23.0';
+  const fbPages = async () => { try { const a = JSON.parse(await BotConfig.get('fb_pages', '[]') || '[]'); return Array.isArray(a) ? a : []; } catch { return []; } };
+  const saveFbPages = (arr) => BotConfig.set('fb_pages', JSON.stringify(arr));
+  const fbGraph = (path, params = {}) => {
+    const u = new URL(`https://graph.facebook.com/${FB_VER}/${path}`);
+    for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') u.searchParams.set(k, String(v));
+    return u;
+  };
+  const fbFetch = async (path, params = {}) => {
+    const res = await fetch(fbGraph(path, params));
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data?.error) throw new Error(data?.error?.message || `Graph ${res.status}`);
+    return data;
+  };
+
+  // Estado da ligação
+  router.get('/fb/status', requireApiOwner, async (req, res) => {
+    try {
+      const pages = await fbPages();
+      res.json({
+        appId: !!(await BotConfig.get('fb_app_id', '')),
+        appSecret: !!(await BotConfig.get('fb_app_secret', '')),
+        defaultPageId: await BotConfig.get('fb_page_id', ''),
+        pages: pages.map((p) => ({ id: p.id, name: p.name || p.id })),
+        graphVersion: FB_VER,
+      });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Guardar credenciais da app Meta (para o OAuth)
+  router.post('/fb/config', requireApiOwner, async (req, res) => {
+    try {
+      const { appId, appSecret } = req.body || {};
+      if (appId) await BotConfig.set('fb_app_id', String(appId).trim());
+      if (appSecret) await BotConfig.set('fb_app_secret', String(appSecret).trim());
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Ligação MANUAL — colar Page ID + Page Access Token (sem app Meta)
+  router.post('/fb/connect/manual', requireApiOwner, async (req, res) => {
+    try {
+      const { pageId, token, pageName } = req.body || {};
+      if (!pageId || !token) return res.status(400).json({ error: 'Page ID e access token obrigatórios' });
+      const info = await fbFetch(String(pageId).trim(), { fields: 'id,name', access_token: String(token).trim() });
+      const pages = await fbPages();
+      const nome = pageName || info.name || info.id;
+      const idx = pages.findIndex((p) => p.id === info.id);
+      const entry = { id: info.id, name: nome, token: String(token).trim(), addedAt: new Date().toISOString() };
+      if (idx >= 0) pages[idx] = entry; else pages.push(entry);
+      await saveFbPages(pages);
+      if (!await BotConfig.get('fb_page_id', '')) { await BotConfig.set('fb_page_id', info.id); await BotConfig.set('fb_page_access_token', entry.token); }
+      res.json({ ok: true, page: { id: info.id, name: nome } });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  // OAuth — início (redireciona para o Facebook)
+  router.get('/fb/connect', requireApiOwner, async (req, res) => {
+    try {
+      const appId = await BotConfig.get('fb_app_id', '');
+      const secret = await BotConfig.get('fb_app_secret', '');
+      if (!appId || !secret) return res.status(400).json({ error: 'Configure App ID e App Secret primeiro' });
+      const st = crypto.randomBytes(16).toString('hex');
+      req.session.fbState = st;
+      const redirect = `${config.appUrl}/api/fb/callback`;
+      const scope = 'pages_show_list,pages_read_engagement,pages_manage_posts';
+      res.redirect(`https://www.facebook.com/${FB_VER}/dialog/oauth?client_id=${encodeURIComponent(appId)}&redirect_uri=${encodeURIComponent(redirect)}&state=${st}&scope=${encodeURIComponent(scope)}`);
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // OAuth — callback (público: o Facebook redireciona o browser para aqui)
+  router.get('/fb/callback', async (req, res) => {
+    try {
+      const { code, state } = req.query;
+      if (!code || !state || state !== req.session?.fbState) return res.redirect('/dashboard/facebook?fb=erro');
+      delete req.session.fbState;
+      const appId = await BotConfig.get('fb_app_id', '');
+      const secret = await BotConfig.get('fb_app_secret', '');
+      const redirect = `${config.appUrl}/api/fb/callback`;
+      //1) código → token curto de utilizador
+      let d = await fbFetch('/oauth/access_token', { client_id: appId, redirect_uri: redirect, client_secret: secret, code });
+      const shortTok = d.access_token;
+      //2) token long-lived
+      d = await fbFetch('/oauth/access_token', { grant_type: 'fb_exchange_token', client_id: appId, client_secret: secret, fb_exchange_token: shortTok });
+      const longTok = d.access_token;
+      await BotConfig.set('fb_user_token', longTok);
+      //3) páginas administradas + page tokens
+      const acc = await fbFetch('/me/accounts', { fields: 'id,name,access_token', access_token: longTok });
+      const list = Array.isArray(acc.data) ? acc.data : [];
+      const pages = list.map((p) => ({ id: p.id, name: p.name, token: p.access_token, addedAt: new Date().toISOString() }));
+      await saveFbPages(pages);
+      if (pages[0]) { await BotConfig.set('fb_page_id', pages[0].id); await BotConfig.set('fb_page_access_token', pages[0].token); }
+      res.redirect(`/dashboard/facebook?fb=ok&n=${pages.length}`);
+    } catch (e) {
+      console.error('[FB callback]', e.message);
+      res.redirect(`/dashboard/facebook?fb=erro&msg=${encodeURIComponent(String(e.message).slice(0, 120))}`);
+    }
+  });
+
+  // Publicar AGORA (texto, ou foto com upload)
+  router.post('/fb/publish', requireApiOwner, upload.single('file'), async (req, res) => {
+    try {
+      const pages = await fbPages();
+      const pageId = req.body.pageId || pages[0]?.id || '';
+      const page = pages.find((p) => p.id === pageId);
+      if (!page) return res.status(400).json({ error: 'Nenhuma página ligada' });
+      const message = String(req.body.message || '').trim();
+      if (!message) return res.status(400).json({ error: 'Escreve a mensagem' });
+      const opts = { pageId: page.id, token: page.token };
+      const pub = require('../bot/facebookPublisher');
+      let r;
+      if (req.file) {
+        r = await pub.publishPhoto({ caption: message, buffer: req.file.buffer, fileName: req.file.originalname || 'photo.jpg' }, opts);
+      } else if (req.body.mediaUrl) {
+        const tipo = req.body.mediaType === 'video' ? 'video' : 'photo';
+        r = tipo === 'video'
+          ? await pub.publishVideo({ description: message, url: req.body.mediaUrl }, opts)
+          : await pub.publishPhoto({ caption: message, url: req.body.mediaUrl }, opts);
+      } else {
+        r = await pub.publishText(message, opts);
+      }
+      res.json({ ok: true, link: pub.resultLink(r), id: r?.post_id || r?.id || '' });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  // Agendar post
+  router.post('/fb/schedule', requireApiOwner, async (req, res) => {
+    try {
+      const { message, pageId, mediaUrl, mediaType, when } = req.body || {};
+      const pages = await fbPages();
+      const page = pages.find((p) => p.id === (pageId || pages[0]?.id));
+      if (!page) return res.status(400).json({ error: 'Nenhuma página ligada' });
+      if (!String(message || '').trim()) return res.status(400).json({ error: 'Escreve a mensagem' });
+      const dt = new Date(when);
+      if (isNaN(dt) || dt <= new Date()) return res.status(400).json({ error: 'Data inválida ou já passou' });
+      const post = await FbPost.create({
+        message: String(message).trim().slice(0, 5000),
+        pageId: page.id, pageName: page.name,
+        mediaUrl: String(mediaUrl || ''), mediaType: mediaUrl ? (mediaType === 'video' ? 'video' : 'photo') : 'none',
+        scheduledFor: dt,
+      });
+      res.json({ ok: true, id: post._id });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+
+  // Fila + histórico
+  router.get('/fb/posts', requireApiOwner, async (req, res) => {
+    try {
+      const posts = await FbPost.find({}).sort({ scheduledFor: -1 }).limit(30).lean();
+      res.json({ posts });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Cancelar pendente
+  router.delete('/fb/posts/:id', requireApiOwner, async (req, res) => {
+    try {
+      const p = await FbPost.findById(req.params.id);
+      if (!p) return res.status(404).json({ error: 'Não encontrado' });
+      if (p.sent) return res.status(400).json({ error: 'Já enviado' });
+      await p.deleteOne();
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+  });
+
+  // Desligar (remove tokens/páginas; mantém App ID/Secret)
+  router.post('/fb/disconnect', requireApiOwner, async (req, res) => {
+    try {
+      await saveFbPages([]);
+      await BotConfig.set('fb_page_id', '');
+      await BotConfig.set('fb_page_access_token', '');
+      await BotConfig.set('fb_user_token', '');
+      res.json({ ok: true });
+    } catch (e) { res.status(500).json({ error: e.message }); }
   });
 
   // v7.44 — chamadas VoIP no socket principal (substitui callbot/liveVoip)

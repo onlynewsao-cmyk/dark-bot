@@ -2,7 +2,7 @@ const BotConfig = require('../database/models/BotConfig');
 const mediaHandler = require('./mediaHandler');
 const config = require('../config');
 
-const GRAPH_VERSION = process.env.FB_GRAPH_VERSION || 'v20.0';
+const GRAPH_VERSION = process.env.FB_GRAPH_VERSION || 'v23.0'; // v20 já reformado; v23 válida até Out/2027
 
 async function getFbConfig() {
   const pageId = process.env.FB_PAGE_ID || await BotConfig.get('fb_page_id', '');
@@ -31,14 +31,18 @@ async function postForm(url, fields = {}, file = null) {
   return data;
 }
 
-async function publishText(message) {
-  const { pageId, token } = await getFbConfig();
+async function publishText(message, opts = {}) {
+  const base = await getFbConfig();
+  const pageId = opts.pageId || base.pageId;
+  const token = opts.token || base.token;
   if (!pageId || !token) throw new Error('FB_PAGE_ID/FB_PAGE_ACCESS_TOKEN não configurados');
   return postForm(graphUrl(pageId, 'feed'), { message, access_token: token });
 }
 
-async function publishPhoto({ caption = '', url = '', buffer = null, fileName = 'dark-photo.jpg' }) {
-  const { pageId, token } = await getFbConfig();
+async function publishPhoto({ caption = '', url = '', buffer = null, fileName = 'dark-photo.jpg' }, opts = {}) {
+  const base = await getFbConfig();
+  const pageId = opts.pageId || base.pageId;
+  const token = opts.token || base.token;
   if (!pageId || !token) throw new Error('FB_PAGE_ID/FB_PAGE_ACCESS_TOKEN não configurados');
   const fields = { caption, access_token: token };
   if (url) fields.url = url;
@@ -46,8 +50,10 @@ async function publishPhoto({ caption = '', url = '', buffer = null, fileName = 
   return postForm(graphUrl(pageId, 'photos'), fields, file);
 }
 
-async function publishVideo({ description = '', url = '', buffer = null, fileName = 'dark-video.mp4' }) {
-  const { pageId, token } = await getFbConfig();
+async function publishVideo({ description = '', url = '', buffer = null, fileName = 'dark-video.mp4' }, opts = {}) {
+  const base = await getFbConfig();
+  const pageId = opts.pageId || base.pageId;
+  const token = opts.token || base.token;
   if (!pageId || !token) throw new Error('FB_PAGE_ID/FB_PAGE_ACCESS_TOKEN não configurados');
   const fields = { description, access_token: token };
   if (url) fields.file_url = url;

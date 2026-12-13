@@ -597,6 +597,8 @@ async function bootstrap() {
     scheduler.start();
     // Backup diário do Mongo → data/backups (Atlas M0 sem backups próprios)
     try { require('./bot/mongoBackup').startScheduler(); } catch (e) { console.error('[BACKUP init]', e.message); }
+    // Fila de posts Facebook (Páginas) do dashboard
+    try { require('./bot/facebookScheduler').start(); } catch (e) { console.error('[FB sched init]', e.message); }
     // Carrega o cache de configurações na inicialização
     botConfigCache.refresh().catch(() => {});
     // Refresh automático a cada 5 minutos
