@@ -162,8 +162,13 @@ module.exports = function (io) {
     } else checks.sunodl = { ok: false, err: 'sunodl não instalado' };
 
     //4) yt-dlp — download real (vídeo curto do YouTube)
+    //    ?ytargs=permite testar flags sem redeploy (ex.: --extractor-args=youtube:player_client=tv)
     const ytOut = path.join(os.tmpdir(), `dbg-yt-${Date.now()}.bin`);
-    const r4 = await run('yt-dlp', ['-f', 'bestaudio/best', '-o', ytOut, '--no-playlist', 'https://www.youtube.com/watch?v=jNQXAC9IVRw'], 45000);
+    let ytExtra = [];
+    if (req.query.ytargs) {
+      ytExtra = String(req.query.ytargs).split(',').map((s) => s.trim()).filter((s) => /^[\w@:?=.,+[\]-]{1,80}$/.test(s)).slice(0, 6);
+    }
+    const r4 = await run('yt-dlp', ['-f', 'bestaudio/best', '-o', ytOut, '--no-playlist', ...ytExtra, 'https://www.youtube.com/watch?v=jNQXAC9IVRw'], 45000);
     let ytBytes = 0; try { ytBytes = fs.statSync(ytOut).size; fs.unlinkSync(ytOut); } catch {}
     checks.ytDlpDownload = { ok: r4.ok && ytBytes > 10000, ms: r4.ms, bytes: ytBytes, err: r4.err };
 

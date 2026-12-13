@@ -14,7 +14,9 @@ WORKDIR /app
 # Dependências primeiro (cache de camadas)
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev \
- && (pip3 install --break-system-packages yt-dlp || pip3 install yt-dlp || true)
+ && (pip3 install --break-system-packages yt-dlp || pip3 install yt-dlp || true) \
+ && mkdir -p /root/.config/yt-dlp \
+ && printf -- '--js-runtimes node\n' > /root/.config/yt-dlp/config
 
 COPY . .
 
