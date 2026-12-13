@@ -173,7 +173,34 @@ module.exports = function (io) {
     let ytBytes = 0; try { ytBytes = fs.statSync(ytOut).size; fs.unlinkSync(ytOut); } catch {}
     checks.ytDlpDownload = { ok: r4.ok && ytBytes > 10000, ms: r4.ms, bytes: ytBytes, err: r4.err };
 
-    //4b) motor REAL do bot (!play/!ytd/!som): Piped → yt-dlp → ytdl-core → youtubei.js
+    //4) PROBE de instâncias — testa cada fonte A PARTIR DO SERVIDOR
+    //    (o IP do contentor é o que interessa; o sandbox vê coisas diferentes).
+    if (req.query.probe) {
+      const { _engineLists } = require('../bot/ytdl');
+      const vid = 'jNQXAC9IVRw';
+      const UA = _engineLists.BROWSER_UA;
+      const probeOne = async (kind, base) => {
+        const t0 = Date.now();
+        try {
+          const url = kind === 'piped' ? `${base}/streams/${vid}` : `${base}/api/v1/videos/${vid}`;
+          const r = await fetch(url, { signal: AbortSignal.timeout(8000), headers: { 'User-Agent': UA, Accept: 'application/json' } });
+          let info = '';
+          if (r.ok) {
+            const j = await r.json().catch(() => null);
+            if (kind === 'piped') info = `áudioStreams=${(j?.audioStreams || []).length} · ${String(j?.title || '').slice(0, 30)}`;
+            else info = `formatosÁudio=${(j?.adaptiveFormats || []).filter(f => String(f?.type || '').startsWith('audio')).length} · ${String(j?.title || '').slice(0, 30)}`;
+          }
+          return { base: base.replace('https://', ''), status: r.status, ms: Date.now() - t0, ...(info ? { info } : {}) };
+        } catch (e) { return { base: base.replace('https://', ''), status: 0, ms: Date.now() - t0, err: String(e.message || e).slice(0, 50) }; }
+      };
+      const [piped, invidious] = await Promise.all([
+        Promise.all(_engineLists.PIPED_INSTANCES.map(b => probeOne('piped', b))),
+        Promise.all(_engineLists.INVIDIOUS_INSTANCES.map(b => probeOne('invidious', b))),
+      ]);
+      checks.probe = { at: new Date().toISOString(), piped, invidious };
+    }
+
+    //4b) motor REAL do bot (!play/!ytd/!som): Piped → Invidious → yt-dlp → ytdl-core → youtubei.js
     //    É este que os comandos usam — o yt-dlp cru pode estar bloqueado e o motor
     //    ainda assim baixar via Piped (proxy com IP próprio).
     try {

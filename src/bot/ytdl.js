@@ -26,7 +26,24 @@ const MAX_SEC = Number(process.env.MAX_YOUTUBE_SECONDS || 5400);
 // Instância Piped testada com transferência completa de MP4 no ambiente do
 // bot. Não pede chave, cookie ou variável. Aceitamos estritamente o proxy da
 // própria instância para evitar seguir URLs arbitrárias da resposta pública.
-const PIPED_API_URL = 'https://api.piped.private.coffee';
+// v13.29: ROTAÇÃO DE INSTÂNCIAS — instâncias públicas morrem em dias, por isso
+// nunca dependemos de uma só. Ordem testada da mais prometedora à menos.
+const PIPED_INSTANCES = [
+  'https://api.piped.private.coffee',
+  'https://pipedapi.kavin.rocks',
+  'https://pipedapi.adminforge.de',
+  'https://pipedapi.ducks.party',
+  'https://pipedapi.reallyaweso.me',
+  'https://pipedapi.leptons.xyz',
+];
+// Invidious com API aberta (fonte: api.invidious.io/instances.json → api:true).
+const INVIDIOUS_INSTANCES = [
+  'https://yt.chocolatemoo53.com',
+  'https://inv.nadeko.net',
+  'https://invidious.tiekoetter.com',
+  'https://invidious.nerdvpn.de',
+];
+const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const PIPED_PROXY_HOST = 'proxy.piped.private.coffee';
 const PIPED_MAX_BYTES = 50 * 1024 * 1024;
 const videoCompat = require('./videoCompat');
@@ -282,20 +299,57 @@ async function fetchPipedBuffer(streamUrl, maxBytes = PIPED_MAX_BYTES, timeoutMs
 
 async function pipedDownload(videoId, audioOnly = true, maxHeight = 720) {
   if (!/^[\w-]{11}$/.test(String(videoId || ''))) throw new Error('Piped requer ID YouTube válido');
-  // v13.27: a instância devolve respostas variáveis (por vezes sem streams
-  // seleccionáveis). Uma segunda tentativa curta apanha o vazio transitório
-  // sem penalizar o caminho normal.
-  let data = await fetchJson(`${PIPED_API_URL}/streams/${encodeURIComponent(videoId)}`, 8000);
-  let stream = selectPipedStream(data, audioOnly, maxHeight);
-  if (!stream) {
-    await new Promise(r => setTimeout(r, 800));
-    data = await fetchJson(`${PIPED_API_URL}/streams/${encodeURIComponent(videoId)}`, 8000);
-    stream = selectPipedStream(data, audioOnly, maxHeight);
+  // v13.29: tenta TODAS as instâncias em rotação — uma em baixo não mata o play.
+  const errors = [];
+  for (const base of PIPED_INSTANCES) {
+    try {
+      const data = await fetchJson(`${base}/streams/${encodeURIComponent(videoId)}`, 6000);
+      const stream = selectPipedStream(data, audioOnly, maxHeight);
+      if (!stream) { errors.push(`${base.replace('https://', '')}: sem stream`); continue; }
+      if (Number(stream.contentLength || 0) > PIPED_MAX_BYTES) { errors.push(`${base.replace('https://', '')}: >50MB`); continue; }
+      const buffer = await fetchPipedBuffer(stream.url);
+      return { buffer, title: data?.title || '', duration: Number(data?.duration || 0), quality: stream.quality || '' };
+    } catch (e) { errors.push(`${base.replace('https://', '')}: ${String(e.message || e).slice(0, 40)}`); }
   }
-  if (!stream) throw new Error('Piped não disponibilizou MP4 com áudio');
-  if (Number(stream.contentLength || 0) > PIPED_MAX_BYTES) throw new Error('Piped mídia excede 50 MB');
-  const buffer = await fetchPipedBuffer(stream.url);
-  return { buffer, title: data?.title || '', duration: Number(data?.duration || 0), quality: stream.quality || '' };
+  throw new Error('Piped: ' + (errors[0] || 'sem instância disponível'));
+}
+
+// v13.29: motor Invidious — API aberta, devolve adaptiveFormats com URLs de
+// áudio directos (não passa pelo bot-check do yt-dlp no nosso IP).
+async function invidiousDownload(videoId, audioOnly = true, maxHeight = 720) {
+  if (!/^[\w-]{11}$/.test(String(videoId || ''))) throw new Error('Invidious requer ID YouTube válido');
+  const errors = [];
+  for (const base of INVIDIOUS_INSTANCES) {
+    try {
+      const res = await fetch(`${base}/api/v1/videos/${encodeURIComponent(videoId)}`, {
+        signal: AbortSignal.timeout(7000),
+        headers: { 'User-Agent': BROWSER_UA, Accept: 'application/json' },
+      });
+      if (!res.ok) { errors.push(`${base.replace('https://', '')}: HTTP ${res.status}`); continue; }
+      const data = await res.json();
+      if (data?.error) { errors.push(`${base.replace('https://', '')}: ${String(data.error).slice(0, 40)}`); continue; }
+      let pick = null;
+      if (audioOnly) {
+        const auds = (data?.adaptiveFormats || []).filter(f => String(f?.type || '').startsWith('audio') && f.url);
+        auds.sort((a, b) => (String(b.type).includes('mp4a') ? 1 : 0) - (String(a.type).includes('mp4a') ? 1 : 0) || (Number(b.bitrate || 0) - Number(a.bitrate || 0)));
+        pick = auds[0];
+      } else {
+        const prog = (data?.formatStreams || []).filter(f => f.url && /mp4/.test(String(f.container || f.type || '')));
+        const vids = (data?.adaptiveFormats || []).filter(f => String(f?.type || '').startsWith('video/mp4') && f.url && Number(f.height || 9999) <= Number(maxHeight));
+        pick = prog[0] || vids[0];
+      }
+      if (!pick?.url) { errors.push(`${base.replace('https://', '')}: sem formato`); continue; }
+      const head = await fetch(pick.url, { headers: { 'User-Agent': BROWSER_UA }, signal: AbortSignal.timeout(4000) }).catch(() => null);
+      const len = Number(head?.headers?.get('content-length') || 0);
+      if (head && len > PIPED_MAX_BYTES) { errors.push(`${base.replace('https://', '')}: >50MB`); continue; }
+      const bufRes = await fetch(pick.url, { headers: { 'User-Agent': BROWSER_UA }, signal: AbortSignal.timeout(60000) });
+      if (!bufRes.ok) { errors.push(`${base.replace('https://', '')}: media HTTP ${bufRes.status}`); continue; }
+      const buffer = Buffer.from(await bufRes.arrayBuffer());
+      if (buffer.length < 10000) { errors.push(`${base.replace('https://', '')}: buffer curto`); continue; }
+      return { buffer, title: data?.title || '', duration: Number(data?.lengthSeconds || 0), quality: pick.qualityLabel || pick.audioQuality || '' };
+    } catch (e) { errors.push(`${base.replace('https://', '')}: ${String(e.message || e).slice(0, 40)}`); }
+  }
+  throw new Error('Invidious: ' + (errors[0] || 'sem instância disponível'));
 }
 
 // ─── Busca de vídeo ──────────────────────────────────────────
@@ -639,7 +693,21 @@ async function extractAudioFromBuffer(inputBuf, bitrate = '128k') {
 // ═══════════════════════════════════════════════════════════════
 
 /** Busca + baixa áudio MP3 — 5 fallbacks */
+// v13.29: o bot-check do YouTube é INTERMITTENTE — se toda a cadeia falhou,
+// esperamos8 s e corremos uma segunda ronda completa antes de desistir.
 async function getAudio(query, quality = '128k') {
+  let lastErr;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try { return await getAudioAttempt(query, quality); }
+    catch (e) {
+      lastErr = e;
+      if (attempt === 1) await new Promise(r => setTimeout(r, 8000));
+    }
+  }
+  throw lastErr;
+}
+
+async function getAudioAttempt(query, quality = '128k') {
   const meta = await searchVideo(query);
   if (meta.seconds > MAX_SEC) {
     throw new Error('⏱️ Vídeo muito longo (' + Math.floor(meta.seconds / 60) + ' min). Limite: ' + Math.floor(MAX_SEC / 60) + ' min.');
@@ -647,13 +715,22 @@ async function getAudio(query, quality = '128k') {
 
   const errors = [];
 
-  // 1. Piped: tenta a saída proxy por no máximo 35 s; depois passa ao próximo motor.
+  // 1. Piped (rotação de instâncias): saída proxy sem passar pelo bot-check.
   if (meta.videoId) {
     try {
       const r = await pipedDownload(meta.videoId, true);
       const mp3buf = await extractAudioFromBuffer(r.buffer, quality);
       return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'Piped' };
     } catch (e) { errors.push('Piped: ' + e.message?.slice(0, 80)); }
+  }
+
+  // 1b. Invidious (rotação): API aberta com URLs de áudio directos.
+  if (meta.videoId) {
+    try {
+      const r = await invidiousDownload(meta.videoId, true);
+      const mp3buf = await extractAudioFromBuffer(r.buffer, quality);
+      return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'Invidious' };
+    } catch (e) { errors.push('Invidious: ' + e.message?.slice(0, 80)); }
   }
 
   // 2. yt-dlp
@@ -773,4 +850,6 @@ module.exports = {
   extractAudioFromBuffer, normalizeVideoHeight, actualVideoQuality,
   // v13.27: exportado para teste/diagnóstico do motor ytdl-core directamente
   distubeDlAudio,
+  // v13.29: listas para o probe de /api/debug/downloads?probe=1
+  _engineLists: { PIPED_INSTANCES, INVIDIOUS_INSTANCES, BROWSER_UA },
 };
