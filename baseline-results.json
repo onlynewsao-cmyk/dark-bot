@@ -1,0 +1,262 @@
+[
+  {
+    "file": "scripts/test-admin-extra.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-acarrossel.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-arpgupd.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-atab.js",
+    "status": "fail",
+    "dur": "0.2"
+  },
+  {
+    "file": "scripts/test-aura-confirmation.js",
+    "status": "fail",
+    "dur": "0.2"
+  },
+  {
+    "file": "scripts/test-aura-fix-prints.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-aura-modes.js",
+    "status": "fail",
+    "dur": "0.2"
+  },
+  {
+    "file": "scripts/test-aura-interpret.js",
+    "status": "fail",
+    "dur": "0.3"
+  },
+  {
+    "file": "scripts/test-aura-voz-completa.js",
+    "status": "fail",
+    "dur": "0.4"
+  },
+  {
+    "file": "scripts/test-antivisu1.js",
+    "status": "fail",
+    "dur": "1.8"
+  },
+  {
+    "file": "scripts/test-aura-printbugs.js",
+    "status": "fail",
+    "dur": "4.1"
+  },
+  {
+    "file": "scripts/test-aura-voz-spam.js",
+    "status": "fail",
+    "dur": "4.0"
+  },
+  {
+    "file": "scripts/test-callback.js",
+    "status": "fail",
+    "dur": "0.6"
+  },
+  {
+    "file": "scripts/test-channel-and-status-fixes.js",
+    "status": "fail",
+    "dur": "1.3"
+  },
+  {
+    "file": "scripts/test-auraverdade.js",
+    "status": "fail",
+    "dur": "5.8"
+  },
+  {
+    "file": "scripts/test-aura-printbugs2.js",
+    "status": "fail",
+    "dur": "6.1"
+  },
+  {
+    "file": "scripts/test-diag-producao.js",
+    "status": "fail",
+    "dur": "0.3"
+  },
+  {
+    "file": "scripts/test-escudo784.js",
+    "status": "fail",
+    "dur": "0.2"
+  },
+  {
+    "file": "scripts/test-group-trial-lifecycle.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-handler-conversation-controls.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-identidade.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-connect-central.js",
+    "status": "fail",
+    "dur": "4.0"
+  },
+  {
+    "file": "scripts/test-invisreal.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-linkcards.js",
+    "status": "fail",
+    "dur": "0.0"
+  },
+  {
+    "file": "scripts/test-awelcm.js",
+    "status": "fail",
+    "dur": "6.1"
+  },
+  {
+    "file": "scripts/test-native-sticker-pack.js",
+    "status": "fail",
+    "dur": "0.9"
+  },
+  {
+    "file": "scripts/test-e2e-whatsapp.js",
+    "status": "fail",
+    "dur": "6.3"
+  },
+  {
+    "file": "scripts/test-perf.js",
+    "status": "fail",
+    "dur": "2.6"
+  },
+  {
+    "file": "scripts/test-pinpacks-pack.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-personality.js",
+    "status": "fail",
+    "dur": "1.3"
+  },
+  {
+    "file": "scripts/test-printbugs3.js",
+    "status": "fail",
+    "dur": "1.4"
+  },
+  {
+    "file": "scripts/test-planos.js",
+    "status": "fail",
+    "dur": "2.2"
+  },
+  {
+    "file": "scripts/test-aura-aceitarconvite.js",
+    "status": "fail",
+    "dur": "24.2"
+  },
+  {
+    "file": "scripts/test-rpg-quest-buttons.js",
+    "status": "fail",
+    "dur": "0.0"
+  },
+  {
+    "file": "scripts/test-rpgmundo.js",
+    "status": "fail",
+    "dur": "0.0"
+  },
+  {
+    "file": "scripts/test-selecao-cmds.js",
+    "status": "fail",
+    "dur": "3.3"
+  },
+  {
+    "file": "scripts/test-definestickwm.js",
+    "status": "fail",
+    "dur": "21.5"
+  },
+  {
+    "file": "scripts/test-menu18.js",
+    "status": "fail",
+    "dur": "20.5"
+  },
+  {
+    "file": "scripts/test-rules-engine.js",
+    "status": "fail",
+    "dur": "6.5"
+  },
+  {
+    "file": "scripts/test-temas.js",
+    "status": "fail",
+    "dur": "0.6"
+  },
+  {
+    "file": "scripts/test-submenus-organizados.js",
+    "status": "fail",
+    "dur": "5.8"
+  },
+  {
+    "file": "scripts/test-submenus.js",
+    "status": "fail",
+    "dur": "3.4"
+  },
+  {
+    "file": "scripts/test-welcome-goodbye.js",
+    "status": "fail",
+    "dur": "0.1"
+  },
+  {
+    "file": "scripts/test-turbo.js",
+    "status": "fail",
+    "dur": "3.1"
+  },
+  {
+    "file": "scripts/test-aura-assistente.js",
+    "status": "timeout",
+    "dur": "45.0"
+  },
+  {
+    "file": "scripts/test-comunidade-adopcao.js",
+    "status": "timeout",
+    "dur": "45.0"
+  },
+  {
+    "file": "test-downloads-music-video.js",
+    "status": "fail",
+    "dur": "0.0"
+  },
+  {
+    "file": "scripts/test-stickpack-link.js",
+    "status": "fail",
+    "dur": "20.9"
+  },
+  {
+    "file": "scripts/test-downloads-delivery-smoke.js",
+    "status": "timeout",
+    "dur": "45.0"
+  },
+  {
+    "file": "scripts/test-leakgallery-thotster.js",
+    "status": "timeout",
+    "dur": "45.0"
+  },
+  {
+    "file": "scripts/test-render-bootstrap.js",
+    "status": "timeout",
+    "dur": "45.0"
+  },
+  {
+    "file": "scripts/test-rpg-contextos.js",
+    "status": "fail",
+    "dur": "42.7"
+  }
+]

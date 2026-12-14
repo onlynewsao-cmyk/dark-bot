@@ -1,0 +1,1376 @@
+[
+  {
+    "file": "scripts/test-acarrossel.js",
+    "status": "fail",
+    "dur": "0.2",
+    "tail": "  generatedMessage: false, |   code: 'ERR_ASSERTION', |   actual: undefined, |   expected: true, |   operator: '==' | }"
+  },
+  {
+    "file": "scripts/test-admin-dono-audit.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "╔═══ 1. Donos/misc saíram do admin e foram para a categoria certa ═══╗ | ╔═══ 2. Comandos de grupo continuam em admin ═══╗ | ─────────────────────────────── | ✅ 74 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-adivulgacao.js",
+    "status": "pass",
+    "dur": "0.3",
+    "tail": "✔ FIXOS + repetir + stats + agenda (com cancel no stop) | ✔ estáticos: tema, selo, sem colisões, categorias | ▸ SUPER MODO — sem piso, sem pausas, sem jitter | ✔ super: onda completa em 0ms — zero pausas de fábrica | OK / test-adivulgacao — CLIENTE ONLINE darktoxic (v9.8) | ✔ v9.15: giro, agenda HH:MM/diária persistente, métricas + ⚰️reativar, ordem aleatória"
+  },
+  {
+    "file": "scripts/test-admin-extra.js",
+    "status": "fail",
+    "dur": "0.2",
+    "tail": "  ✔ linkgp devolve invite |   ✔ aceitatodos aprova lista |   ✔ setbammsg grava | TypeError: reg.get(...) is not a function |     at /home/user/dark-bot/scripts/test-admin-extra.js:167:27 |     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)"
+  },
+  {
+    "file": "scripts/test-adarktoxic.js",
+    "status": "pass",
+    "dur": "2.4",
+    "tail": "✔ registo de temas + defeito | ✔ cartão DARKTOXIC curto (≤4 linhas) — compatível com tudo | ✔ clássico preservado (versão curta) | ✔ leitura do tema + envio 100% texto (viewOnce/botões fora) | ✔ prefixotema: dono-only, lista com activo 🟢, troca com preview | OK / test-adarktoxic — DARKTOXIC no ar (v8.5)"
+  },
+  {
+    "file": "scripts/test-aff.js",
+    "status": "pass",
+    "dur": "2.5",
+    "tail": "✔ região sem token: o bot orienta | ✔ ffregioes completo | ✔ colecção Spotify: EMBED oficial | ✔ infoff/ffinfo legado: API livre 1º, NYX só de emergência | ✔ ganchos do v8.3 | OK / test-aff — Free Fire livre + Spotify EMBED (v8.3)"
+  },
+  {
+    "file": "scripts/test-aconvert.js",
+    "status": "pass",
+    "dur": "3.5",
+    "tail": "✔ videoaimg: primeira frame PNG real | ✔ todoc: documento com a extensão certa | ✔ mídia incompatível: aviso claro | ✔ limite de 50 MB com pedido simpático | ✔ ganchos do motor e dos casos | OK / test-aconvert — conversões reais validadas (v8.2)"
+  },
+  {
+    "file": "scripts/test-ai-cancellation.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "✓ Pre-cancelled work never starts | ✓ A request receives a linked abort and the wait settles even if the request ignores it | ✓ Successful work clears listeners/timers and does not abort a completed request | ✓ Timeout aborts the request and is distinguished from user cancellation | ✓ Provider errors propagate and late rejected results after cancellation are consumed | AI CANCELLATION: 5 groups OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-ai-context-cache.js",
+    "status": "pass",
+    "dur": "0.3",
+    "tail": "✓ A cancelled caller cannot receive even an otherwise valid cached result | ✓ Cancelling voice synthesis skips Google/system fallbacks | ✓ Provider failures are not cached as successful answers | AI CONTEXT CACHE: 14 groups OK / 0 falhas; 14 simulated requests, no network | [IA] Groq: timeout | [Voz] ElevenLabs: timeout"
+  },
+  {
+    "file": "scripts/test-ai-timeout.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "AI TIMEOUT: 3 OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-afontes.js",
+    "status": "pass",
+    "dur": "3.4",
+    "tail": "✔ super: humanizer off por omissão + motor sem pausas de fábrica | ✔ CHANGE/não: manter, reverter, dono-manda e expiração — tudo certo | ✔ comandos: letras, fonte, nick(+mais), caixa, num e simbolos — todos respondem | ✔ costura: !change, hub !cliente, menus e carrossel ligados | OK / test-afontes — TABULEIRO+SUPER (v9.15) | ✔ tamanhos + números nas fontes + Change muda o estilo do tabuleiro"
+  },
+  {
+    "file": "scripts/test-all-providers.js",
+    "status": "pass",
+    "dur": "2.6",
+    "tail": "  ❌ sem chave Cerebras | 4. Hugging Face: |   ❌ sem chave Hugging Face | 5. ApiFreeLLM: |   ❌ sem chave ApiFreeLLM | ============================================================"
+  },
+  {
+    "file": "scripts/test-amenurpg.js",
+    "status": "pass",
+    "dur": "1.0",
+    "tail": "✔ gate intacto: fechado nem abre | ✔ sem personagem: portal e vitrine abrem por toque | ✔ com personagem: cartão completo + comandos tocáveis por secção | ✔ prefixo dinâmico aplicado | ✔ ganchos correctos para lista interativa | OK / test-amenurpg — MENURPG interativo pronto"
+  },
+  {
+    "file": "scripts/test-antilink-allowed.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ imunidade do bot/dono/comando preservada |   ✅ VIP expirado não recebe imunidade anti-link |   ✅ VIP activo recebe imunidade anti-link quando configurada |   ✅ bot sem admin não apaga nem avisa remoção |   ✅ desligar no grupo respeita opt-out | ANTI-LINK PERMITIDOS: 99 OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-addcase-pin.js",
+    "status": "pass",
+    "dur": "7.5",
+    "tail": "    álbum: 6 itens · 6 vídeo(s) · 0 imagem(ns) |     1º url: https://v1.pinimg.com/videos/iht/720p/da/ea/bb/daeabb7e8a8e189554b4f160dc9f19bc.mp4 |   ✅ há pelo menos 1 vídeo OU imagem |   ✅ sem termo mostra o menu | ══════════════════════════════════════════════════ | OK — addcase integra o case pin"
+  },
+  {
+    "file": "scripts/test-anti-sticker-moderation.js",
+    "status": "pass",
+    "dur": "1.0",
+    "tail": "✅ anti-sticker moderation OK"
+  },
+  {
+    "file": "scripts/test-apercepcao.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "=== Aura Percepção (v7.95) === | ✔ classificação social (10 frases) | ✔ modo texto por chat+pessoa | ✔ sticker pendente consome uma vez | ✔ hooks no commandHandler + cérebro | OK / test-apercepcao — tudo passou (v7.95)"
+  },
+  {
+    "file": "scripts/test-antitipos.js",
+    "status": "pass",
+    "dur": "1.2",
+    "tail": "  ✅ check: 2.º aviso dentro do cooldown → só apaga delete |   ✅ check: 3.º → remove delete,text,kick:remove |   ✅ check: admin imune  |   ✅ check: bot sem admin → não age  |   ✅ check slowmode: 1.ª passa, 2.ª apaga+avisa delete,text | 🎉 ANTI-TIPOS: 47 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-arpgupd.js",
+    "status": "fail",
+    "dur": "0.2",
+    "tail": "=== v8.6 — menurpg ao dia · createFlow plano-B · dynSub fala === | ERRO FATAL: TypeError: Cannot read properties of undefined (reading 'text') |     at /home/user/dark-bot/scripts/test-arpgupd.js:87:69 |     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)"
+  },
+  {
+    "file": "scripts/test-asessions.js",
+    "status": "pass",
+    "dur": "0.3",
+    "tail": "✔ swap de docs atómico (nada duplicado, nada perdido) | ✔ retry de 2 dias respeitado (comatosa → morta) | ✔ remover: poda docs, protege a activa | ✔ reset completo: slots livres e call:* preservado | ✔ rodar manual: sem suplente → erro amigável | OK / test-asessions — CENTRAL DE SESSÕES failover (v9.14)"
+  },
+  {
+    "file": "scripts/test-antivisu1.js",
+    "status": "fail",
+    "dur": "1.3",
+    "tail": "/home/user/dark-bot/scripts/test-antivisu1.js:37 |   t('foto: mantém a descrição', String(lastSend.caption).includes('olha essa'), lastSend?.caption); |                                                 ^ | TypeError: Cannot read properties of null (reading 'caption') |     at /home/user/dark-bot/scripts/test-antivisu1.js:37:49 | Node.js v20.20.2"
+  },
+  {
+    "file": "scripts/test-atab.js",
+    "status": "fail",
+    "dur": "0.1",
+    "tail": "  generatedMessage: false, |   code: 'ERR_ASSERTION', |   actual: false, |   expected: true, |   operator: '==' | }"
+  },
+  {
+    "file": "scripts/test-atender.js",
+    "status": "pass",
+    "dur": "0.4",
+    "tail": "✅ mandou preaccept | ✅ mandou accept | ✅ accept tem opus 16k | ✅ vídeo+grupo atende | ✅ desligar manda terminate | 7 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-audio-audit.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "🎧 EFEITOS DE ÁUDIO: 52/52 comandos com handler real |   ✅ audiomeme usa MyInstants (vivo) | ─────────────────────────────── | ✅ 53 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aspotify.js",
+    "status": "pass",
+    "dur": "1.9",
+    "tail": "✔ busca textual abre pesquisa no catálogo Spotify | ✔ comando Spotify não possui fallback de download | ✔ downloader.js: caminho Spotify sem fonte alternativa | ✔ dl/others.js: caminho Spotify sem fonte alternativa | ✔ autoDl: Spotify só partilha referência oficial | OK / test-aspotify — 25 verificações Spotify oficial estrito"
+  },
+  {
+    "file": "scripts/test-aura-agent-execution.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "AURA AGENT STEP 2: execução sequencial, confirmação, pausa e auditoria aprovadas."
+  },
+  {
+    "file": "scripts/test-aura-agent.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "AURA AGENT STEP 1: controlo do Dono, plano auditável e estado isolado aprovados."
+  },
+  {
+    "file": "scripts/test-adult-v1125.js",
+    "status": "pass",
+    "dur": "10.9",
+    "tail": "  ✔ erome álbum tem fotos ou vídeos — fotos=0 vids=1 name=gorgeous blonde gets fucked in |   ✔ erome NÃO corta a 5 por defeito no getAlbum | === 11. GroupSettings adultMode field === |   ✔ schema adultMode | ──────────────────────── | 52 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-assunto.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✅ assunto fica o grupo actual | ✅ \"dele\" é vago | ✅ resolve dele → nome do grupo → Mande o link YouTube e Mídias Sociais | ✅ sem pronome não mexe | ✅ prompt pede para não inventar | 5 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-audit.js",
+    "status": "pass",
+    "dur": "3.1",
+    "tail": "  ✅ Evita despejar erros ou instruções do sistema no chat |   ✅ Inclui exemplos naturais para explicar limites |   ✅ Manda ser mais discreta com mais gente |   ✅ Handler envia pessoasNoGrupo ao prompt |   86 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-agate.js",
+    "status": "pass",
+    "dur": "11.9",
+    "tail": "✔ comunidade: internacional, sempre aberta | ✔ gate não mexe no resto do bot | ✔ menurpg passa no gate (o bloqueio acontece dentro do menu) | ✔ contracto de falha aberta confirma-se (v7.87: nunca fechar por I/O caido) | ✔ ordem correcta e falha-auditável | OK / test-agate — o gate voltou a existir no caminho real (v7.99)"
+  },
+  {
+    "file": "scripts/test-adult-real-v1126.js",
+    "status": "pass",
+    "dur": "14.8",
+    "tail": "  ✔ searchImages sem e621 | === 9. menu sem e621 activo === |   ✔ menu bloqueia e621 |   ✔ e621 cmd desactivado | ──────────────── | 27 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-bugfixes.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✓ Pause capacity and corrupt storage fail without pretending success | ✓ Primary Dark identity uses exact phone/LID, not names, extra owners or substrings | ✓ Refusals, truthful automation identity and short answers survive formatting | ✓ Adult-context word ambiguity never becomes a roast or fabricated mention | ✓ Interpretation preserves a provider boundary without retries/reframing | AURA BUGFIXES: 11 groups OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-aura-capability-coverage.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "AURA CAPABILITY COVERAGE: 71/71 capacidades com executor."
+  },
+  {
+    "file": "scripts/test-aura-channel-advanced.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "AURA CANAL AVANÇADO: quiz, enquete, sorteio e métricas validados."
+  },
+  {
+    "file": "scripts/test-aura-claude.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "AURA CLAUDE: cliente API, plano estruturado e proteção de segredo aprovados."
+  },
+  {
+    "file": "scripts/test-aura-comandos.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "  ✅ Comando desconhecido negado a Free |   ✅ Handler não força isOwner: true |   ✅ Handler verifica podeExecutar |   ✅ Prompt diz que executa, não explica |   ✅ Prompt manda perguntar se ambíguo |   22 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-avancada.js",
+    "status": "pass",
+    "dur": "2.2",
+    "tail": "═══ 7. LEMBRAR COM TEMPO (memória que volta) ═══ |   ✅ confirma com o QUANDO → Guardado — e vou lembrar-te em março. 🖤 |   ✅ facto temporal marcado na memória → [\"que o meu aniversário é em março\",\"[aniversário · em março] que o meu aniver |   ✅ sem a frase original não executa (gate de intenção) → {\"ok\":false,\"msg\":null} | ══════════════════════════════════════════ | 🎉 AURA AVANÇADA: 20 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-confirmation.js",
+    "status": "fail",
+    "dur": "0.0",
+    "tail": "  generatedMessage: true, |   code: 'ERR_ASSERTION', |   actual: undefined, |   expected: true, |   operator: 'strictEqual' | }"
+  },
+  {
+    "file": "scripts/test-aura-context-isolation.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✅ \"quem falou sobre\" no grupo ignora a mensagem do PV | ✅ forma composta \"estava a falar sobre\" encontra o autor | ✅ imperfeito \"falava sobre\" funciona | ✅ sem tópico não inventa autor | ✅ mensagem citada identifica o autor citado, não quem pergunta | AURA CONTEXT/BOUNDARY: 32 checks passed."
+  },
+  {
+    "file": "scripts/test-aura-context.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "✓ A real prior assistant answer anchors a follow-up without a generic filler | ✓ History is bounded, role-filtered and does not mutate stored input | ✓ Technical questions and explicit style preferences get task-first instructions | ✓ Normal requests are unchanged and a normal question is not treated as a context-free follow-up | ✓ Continuation and why follow-ups do not authorize model-generated side effects | AURA CONTEXT: 9 groups OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-aura-contextual.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ sem registos não pede à IA para inventar |   ✅ entrega duplicada não envia duas respostas |   ✅ hook de leitura antes de executor IA |   ✅ integra convite no gate de entrada e decisão |   ✅ bypass de silêncio ligado à saída | AURA CONTEXTUAL: 54 OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-aura-comunidade.js",
+    "status": "pass",
+    "dur": "2.8",
+    "tail": "▸ J. Sem comunidade nenhuma |   ✅ Diz o que fazer (e nao cria solto) → Não encontrei nenhuma comunidade onde eu esteja. Adiciona-me à comunidade prim | ▸ K. Comunidade APAGADA pelo Dono → esquece o JID morto |   ✅ Nao fica preso a comunidade apagada → Criei o grupo *Nova* dentro da comunidade *DARK VILLE*. | https://chat.whatsap |   ✅ Cria na comunidade viva → comm1@g.us |   18 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-delivery.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ preserva this de outros métodos |   ✅ envio rejeitado não é sucesso |   ✅ cartão nativo entregue conta |   ✅ reacção via relay não conta |   ✅ socket original não foi alterado | AURA ENTREGA: 14 OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-aura-criarcanal.js",
+    "status": "pass",
+    "dur": "1.4",
+    "tail": "╔═══ 4. criarCanalSeguro — erros do servidor ═══╗ |   ✅ erro GraphQL → lança (sem criar 2x) | ╔═══ 5. Fallback para newsletterCreate ═══╗ |   ✅ sem sock.query → cai no newsletterCreate |   ✅ e responde ok com link | 🎉 CRIAR CANAL: 17 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-etapa3.js",
+    "status": "pass",
+    "dur": "0.9",
+    "tail": "  ✅ entrarPorLink — grupo (fallback) | ╔═══ 7. auraExec — casos ligados ═══╗ |   ✅ auraExec ver_status |   ✅ auraExec canal_info |   ✅ auraExec canal_deixar | 🎉 ETAPA 3: 45 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-brain.js",
+    "status": "pass",
+    "dur": "16.4",
+    "tail": "  ✅ ID novo por destino (não duplica) |   ✅ Reage às publicações do canal → Reagi com 🕸️ a 2 publicações. 🖤 |   ✅ Usa server_id do canal | ══════════════════════════════════════════════════ |   21 OK / 0 FALHOU | ══════════════════════════════════════════════════"
+  },
+  {
+    "file": "scripts/test-aura-aceitarconvite.js",
+    "status": "fail",
+    "dur": "22.8",
+    "tail": "  ✅ link na mensagem → segue |   ✅ sem link no texto → acha o convite no chat (wa.me) |   ✅ sem link nenhum → pede o link (não finge \"já entrei\") | ╔═══ 5. auraExec — caso ligado ═══╗ |   ❌ auraExec segue o canal | ⚠️  ACEITAR CONVITE: 16 OK / 1 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-etapa5.js",
+    "status": "pass",
+    "dur": "1.5",
+    "tail": "  ✅ auraExec falar_com | ╔═══ 7. Gate de voz ═══╗ |   ✅ \"fala só com o João\" passa o gate |   ✅ \"diz a todos que amanhã tem jogo\" passa o gate |   ✅ \"avisa todos do grupo\" passa o gate | 🎉 ETAPA 5: 41 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-evolution.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ Test 4: Processamento e higienização de tags cognitivas perfeito |   ✅ Test 5: Injeção síncrona de evolução no prompt operacional |   ✅ Test 6: Relatório visual para comando !mente / !evolucao gerado |   ✅ Test 7: Case auraEvolucaoCase registrado com sucesso (11 aliases) |   ✅ Test 8: auraCerebro expandido com ferramentas de canal, grupo e evolução | 🎉 TODOS OS TESTES DE EVOLUÇÃO E COGNIÇÃO PASSARAM (8/8)!"
+  },
+  {
+    "file": "scripts/test-aura-faltava.js",
+    "status": "pass",
+    "dur": "2.5",
+    "tail": "╔═══ 3. Case traduzir/translate registado ═══╗ | [Cases] 2578 cases carregados | 1541 fontes extraídas |   ✅ case traduzir existe |   ✅ case translate existe | 🎉 FALTAVA: 19 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-aura-fix-prints.js",
+    "status": "fail",
+    "dur": "0.0",
+    "tail": "✅ \"Mande o link dele\" é linkGrupo | ✅ \"O link verdadeiro\" é linkGrupo | ✅ \"manda o link do grupo\" é linkGrupo | ✅ \"Mande o link dele\" NÃO é imagem | ✅ fake invite é inventado | 17 OK / 1 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-etapa6.js",
+    "status": "pass",
+    "dur": "7.5",
+    "tail": "  ✅ \"esses\" sem vencedor → pede tema | ╔═══ 8. auraExec — casos ligados ═══╗ |   ✅ auraExec adotar_canal |   ✅ auraExec canal_perguntar |   ✅ auraExec canal_stickers liga ao enviar | 🎉 ETAPA 6: 41 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-grupo.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ citação de acção não chega sequer à confirmação destrutiva |   ✅ negação imperativa clara continua válida |   ✅ executor não promove em negação nem pergunta citada |   ✅ executor não inventa alvo para rebaixar |   ✅ executor mantém comando explícito válido | OK  —  0 falhas"
+  },
+  {
+    "file": "scripts/test-aura-identidade.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "  ✅ prompt humano: nome exibido ≠ identidade; impostor \"Dark\" detectado |   ✅ prompt humano: bloco SUBDONO (não é o Dark, mas obedece) |   ✅ assistente recebe o bloco de identidade |   ✅ index.js arranca persistência | ══════════════════════════════════════════ | 🪪 AURA IDENTIDADE: 29 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-interpret.js",
+    "status": "fail",
+    "dur": "0.1",
+    "tail": "  ❌ respeita não recusa o mundo  |   ✅ catálogo xingar |   ✅ catálogo zoar |   ✅ catálogo respeitar |   ❌ fallback sem leis  | FALHOU: 6"
+  },
+  {
+    "file": "scripts/test-aura-language.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "AURA LANGUAGE: 1423 scenarios OK / 0 falhas; {\"literal\":1014,\"normalize\":120,\"nonaction\":150,\"format\":109,\"clarification\":30}"
+  },
+  {
+    "file": "scripts/test-aura-etapa4.js",
+    "status": "pass",
+    "dur": "20.8",
+    "tail": "  ✅ criarCanal guarda o canal |   ✅ criarCanal aceita descrição | ╔═══ 6. auraExec — postar e agendar ═══╗ |   ✅ canal_postar publica de verdade |   ✅ canal_agendar liga à agenda | 🎉 ETAPA 4: 39 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-media-consent.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "AURA MEDIA CONSENT: mídia passiva só é analisada por pedido explícito."
+  },
+  {
+    "file": "scripts/test-aura-learning-schedule.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✅ confirmação do Dono executa a tarefa uma única vez e remove-a | ✅ falha ao persistir a confirmação bloqueia a execução | ✅ outro utilizador não pode confirmar a tarefa do Dono | ✅ cancelamento explícito remove a tarefa sem executar | ✅ confirmação no caminho Mongo remove atomicamente antes da execução | 16 verificações passaram."
+  },
+  {
+    "file": "scripts/test-aura-media.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "  ✅ não é imagem: áudio |   ✅ falsa foto CR7 |   ✅ falsa foto Messi |   ✅ falsa áudio |   ✅ falsa sticker | OK  —  0 falhas"
+  },
+  {
+    "file": "scripts/test-aura-modes.js",
+    "status": "fail",
+    "dur": "0.0",
+    "tail": "  ✅ Fallback não usa tratamento afectuoso | ▸ Fallback offline do assistente |   ✅ Saudação é natural e curta → \"Olá. Manda.\" |   ✅ Saudação sem emoji |   ✅ Identifica-se como assistente |   29 OK / 2 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-owner-control.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "AURA OWNER CONTROL: Dono não é ignorado; autonomia exige opt-in e ordem explícita."
+  },
+  {
+    "file": "scripts/test-aura-midia.js",
+    "status": "pass",
+    "dur": "0.9",
+    "tail": "  ✅ conversa curta não é importante |   ✅ mídia curta não é importante |   ✅ resumo importante guardado → [\"[DOC] contrato: o arrendatário paga 50000 kz por mês\"] |   ✅ resumo curto vai para o recente (não importante) | ─────────────────────────────── | ✅ 28 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-poll-delivery.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "AURA POLL DELIVERY: executor → parser → payload WhatsApp aprovados."
+  },
+  {
+    "file": "scripts/test-arpggate.js",
+    "status": "pass",
+    "dur": "35.3",
+    "tail": "✔ modorpg: CHANGE rico (ON justo ao contrário do genérico) | [Cases] 2578 cases carregados | 1541 fontes extraídas | ✔ zero comandos RPG duplicados (2578 cases, registo limpo) | ✔ ganchos presentes | OK / test-arpggate — tudo passou (v7.97) | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-aura-printbugs.js",
+    "status": "fail",
+    "dur": "2.3",
+    "tail": "═══ 5. CARGO NA PERSONA (isAdmin no prompt) ═══ |   ✅ prompt avisa que NÃO é o Dark |   ✅ prompt diz que não é admin → resposta de cargo |   ✅ prompt reconhece admin sem lhe dar o Dark | ══════════════════════════════════════════ | FALHOU: 4"
+  },
+  {
+    "file": "scripts/test-aura-photo-routing.js",
+    "status": "pass",
+    "dur": "4.4",
+    "tail": "[Cases] 2578 cases carregados | 1541 fontes extraídas | AURA PHOTO ROUTING: 4 cenários OK — conteúdo, persona, silêncio de grupo e pedido ambíguo. | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-aura-reactions.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✓ evita repetir as reacções mais recentes no mesmo chat |   ✓ commandHandler encaminha humor e chat ao selector comum |   ✓ remove listas fixas do fluxo conversacional |   ✓ reacção espontânea também usa humor e evita repetição por chat |   ✓ reacções por saturação/humor usam o repertório central | AURA REACTIONS: OK — 571 emojis únicos, contexto, humor e anti-repetição."
+  },
+  {
+    "file": "scripts/test-aura-vida-vontades.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ prompt explica que vontade é ficcional e não inicia ferramentas |   ✅ status expõe vontade actual de forma estruturada |   ✅ comando !vontades apresenta limites de segurança |   ✅ proactividade exige uma conversa prévia no PV |   ✅ faixa de vida é alcançável e usa estado carregado | AURA VIDA / VONTADES: 14 OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-aura-proativa.js",
+    "status": "pass",
+    "dur": "2.5",
+    "tail": "  ✅ não repete reacção na mesma msg | ═══ 12. NÍVEL DE VIDA (v7.71) ═══ |   ✅ nível calma + conversa activa → não se mete |   ✅ nível viva + mesma sorte → comenta | ══════════════════════════════════════════════════ | 🎉 AURA PROATIVA: 35 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-vontade-cerebro.js",
+    "status": "pass",
+    "dur": "1.3",
+    "tail": "  ✅ handler: vontade após deveResponder |   ✅ handler: cérebro no prompt |   ✅ handler: interpreta SILENCIO/FAZ/APRENDI |   ✅ handler: forca resposta no PV (vontade + SILENCIO) |   ✅ handler: fallback de cortesia no PV | 🎉 AURA VONTADE+CÉREBRO: 40 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-voz-completa.js",
+    "status": "fail",
+    "dur": "0.2",
+    "tail": "  ✅ \"manda um audio\" → pediuAudio |   ✅ \"manda um áudio dizendo oi\" → pediuAudio |   ✅ \"oi tudo bem\" NÃO pede áudio |   ✅ textoParaFalar limpa meta | ─────────────────────────────── | ❌ 26 OK / 1 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-voz-pv.js",
+    "status": "pass",
+    "dur": "0.4",
+    "tail": "  ✅ Selo Meta existe |   ✅ Selo Copilot existe |   ✅ Console functions exist |   ✅ fetchJson is function |   ✅ getBuffer is function |   21 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-printbugs2.js",
+    "status": "fail",
+    "dur": "5.0",
+    "tail": "║◆ 🍥 *KAEL* | ║◆ 👨 Masculino · 25 an |   ✅ clique legado sem sessão não altera a personagem → {\"race\":\"shinobi\",\"class\":\"pirata\",\"name\":\"Kael\"} | ══════════════════════════════════════════════════ | 💀 PRINTBUGS2: 18 OK / 4 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-aura-voz-real.js",
+    "status": "pass",
+    "dur": "0.9",
+    "tail": "  ✅ apagarSessao limpa e fica off → off | ╔═══ 4. TTS temp ═══╗ |   ✅ Buffer pequeno → null → null |   ✅ Grava ficheiro temp → /home/user/dark-bot/data/voip-tmp/out-1796974024011.mp3 | ─────────────────────────────── | ✅ 22 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-voz.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ meta voz |   ✅ não é meta: assunto |   ✅ fallback fala do ADM, não da gravação |   ✅ mantém fala real |   ✅ instrução proíbe rubrica | OK  —  0 falhas"
+  },
+  {
+    "file": "scripts/test-auraconta.js",
+    "status": "pass",
+    "dur": "0.9",
+    "tail": "  ✅ digest: semana ISO |   ✅ digest: bloqueia não-dono |   ✅ digest: vazio simpático |   ✅ digest: sem .find (audit) responde texto |   ✅ submenus: 3 aliases categorizados | 🎉 AURA-CONTA: 14 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-auradestino.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ menção antiga + pergunta ao grupo não força destinatário |   ✅ elogio isolado recebe classe praise |   ✅ hint do elogio evita fingir que não percebeu |   ✅ citação distingue autor de origem e conserva mídia/encaminhamento |   ✅ stanzaId sem corpo mantém a resposta, mas não inventa texto | 🎉 AURA-DESTINO: 45 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-aura-viva.js",
+    "status": "pass",
+    "dur": "5.6",
+    "tail": "[Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError"
+  },
+  {
+    "file": "scripts/test-aura-voz-spam.js",
+    "status": "fail",
+    "dur": "2.2",
+    "tail": "═══ AVISO SEM ALUGUEL ═══ |   ✅ aviso só quando parece comando |   ✅ cooldown por GRUPO (não por pessoa) | ═══ gTTS real (tolerante) ═══ |   ✅ gTTS devolve MP3 | 💥 AURA VOZ+SPAM: 9 OK / 1 FALHOU"
+  },
+  {
+    "file": "scripts/test-automation-hub.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "✅ automation hub: inventário, confirmação, auditoria e escopo seguro OK"
+  },
+  {
+    "file": "scripts/test-auraset.js",
+    "status": "pass",
+    "dur": "1.8",
+    "tail": "  ✅ acorda |   ✅ acorda 2x → já estava |   ✅ dorme |   ✅ dorme 2x → já estava |   ✅ sub inválido → ajuda | 🎉 AURASET: 30 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-avigilante.js",
+    "status": "pass",
+    "dur": "1.1",
+    "tail": "✔ contadores de msgs/comandos + relatórios | ✔ AURASEL: envio → toque → despacho → caduca | ✔ avisos: entrada/aluguel/interesse + perm gating | ✔ despacho: aceitar/recusar + rows estilo menu | ✔ ganchos todos presentes no código-fonte | OK / test-avigilante — tudo passou (v7.96)"
+  },
+  {
+    "file": "scripts/test-baileys-v6-contract.js",
+    "status": "pass",
+    "dur": "1.7",
+    "tail": "BAILEYS MIGRATION: Baileys oficial 6.7.24; 17 exports verificados; InteractiveMessage e carrossel aprovados."
+  },
+  {
+    "file": "scripts/test-auraverdade.js",
+    "status": "fail",
+    "dur": "3.8",
+    "tail": "  ✅ router sem type processa |   ✅ universal: \"aconteceu\" → resumogrupos |   ✅ rotearComIA: exemplos negativos no prompt |   ❌ auraHuman: grounding anti-grupo/link  | 💥 AURA-VERDADE: 13 OK / 3 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-aura-assistente.js",
+    "status": "timeout",
+    "dur": "45.0",
+    "tail": "  ✅ proíbe romance explicitamente |   ✅ prompt curto e utilizável | ╔═══ 2. assistantRespond — memória + sanitização ═══╗ |   ✅ responde pela IA |   ✅ memória guardada entra no prompt |   ✅ prompt tem contexto (PV)"
+  },
+  {
+    "file": "scripts/test-aura-dynamic.js",
+    "status": "pass",
+    "dur": "38.2",
+    "tail": "  🎵 Cantar: |   📤 Não consigo cantar em áudio. Posso escrever uma ri... |   🧠 Fato: |   📤 Sabias que os polvos têm três corações? 🐙... | ============================================================ | ✅ TESTE COMPLETO"
+  },
+  {
+    "file": "scripts/test-callbot.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ Limpar principal NÃO apaga call:* |   ✅ getCallBot devolve instância |   ✅ isConnected começa falso |   ✅ getStatus.role === calls |   ✅ Não processa comandos (sem commandHandler no fluxo de start sem sock) |   8 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-callback.js",
+    "status": "fail",
+    "dur": "0.7",
+    "tail": "  ✅ estranho desconhecido: rejeitado em silêncio (v7.44) → {\"ok\":true,\"modo\":\"silencio\",\"motivo\":\"so_dono\",\"ignorado\":true} | ╔═══ 6. modoExplicito ═══╗ |   ✅ modo explícito detectado |   ✅ modo não definido → false | ─────────────────────────────── | ❌ 14 OK / 1 FALHOU"
+  },
+  {
+    "file": "scripts/test-bot-subdono.js",
+    "status": "pass",
+    "dur": "3.6",
+    "tail": "  ✅ emitOwnEvents: true |   ✅ userContext sem números hardcoded |   ✅ userContext: BOT_NUMBER é subdono | ══════════════════════════════════════════ | 🤖 BOT SUBDONO: 15 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-call-voip.js",
+    "status": "pass",
+    "dur": "4.5",
+    "tail": "[Cases] 2578 cases carregados | 1541 fontes extraídas |   ✅ cases call/tocar/fala/pararmusica/desligar em chamadaVoz.js |   ✅ brain: \"toca X na call\" → call_tocar |   ✅ brain: \"desliga a chamada\" → call_desligar | 🎉 CALL VOIP: 17 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-awelcm.js",
+    "status": "fail",
+    "dur": "8.2",
+    "tail": "  generatedMessage: false, |   code: 'ERR_ASSERTION', |   actual: 0, |   expected: 1, |   operator: 'strictEqual' | }"
+  },
+  {
+    "file": "scripts/test-casehandler-v7.js",
+    "status": "pass",
+    "dur": "0.7",
+    "tail": "  ✅ m.chat → ctx.remoteJid |   ✅ switch/case aninhado (pin systemzone) compila | ══════════════════════════════════════════════════ | 📊 RESULTADO: 32/32 passaram, 0 falharam | ══════════════════════════════════════════════════ | ✅ TODOS OS TESTES PASSARAM!"
+  },
+  {
+    "file": "scripts/test-callseguro.js",
+    "status": "pass",
+    "dur": "4.9",
+    "tail": "  ✅ LID guardado do Dono também é autorizado  | CALL-SEGURO: 23 OK / 0 FAIL | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode') | [Call TTS] tts-off | [Call TTS] tts-off | [Call TTS] tts-off"
+  },
+  {
+    "file": "scripts/test-cases-media.js",
+    "status": "pass",
+    "dur": "5.0",
+    "tail": "  ✅ mdown envia imagem  |   ✅ mlist lista  |   ✅ mdel apaga  |   ✅ mup sem mídia avisa  | 🎉 ADDCASE/DOWNCASE/MUP/MDOWN: 19 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-aura-full.js",
+    "status": "pass",
+    "dur": "31.5",
+    "tail": "  VIP: A resposta não foi gerada desta vez.... |   Subdono: Não consegui gerar uma resposta agora. Tenta novamente daqui a pouco.... |   ADM: A resposta não foi gerada desta vez.... |   Trial: Não consegui gerar uma resposta agora. Tenta novamente daqui a pouco.... |   Free: A resposta não foi gerada desta vez.... | ============================================================"
+  },
+  {
+    "file": "scripts/test-chamadas.js",
+    "status": "pass",
+    "dur": "1.8",
+    "tail": "  ✅ Tira emojis e markdown antes de falar → \"Olá meu Dark tudo bem?\" | ▸ J. Volta REAL: falar → bytes → ouvir |   ✅ TTS devolve MP3 real → 28608 bytes, magic fff384c4 |   ⚠️  Sem rede/chaves — volta real saltada (sem chave Groq para Whisper) |   ⚠️  Volta real não corrida (offline) |   28 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-channel-and-status-fixes.js",
+    "status": "fail",
+    "dur": "0.7",
+    "tail": "  generatedMessage: false, |   code: 'ERR_ASSERTION', |   actual: false, |   expected: true, |   operator: 'strictEqual' | }"
+  },
+  {
+    "file": "scripts/test-comunidades-ratelimit.js",
+    "status": "pass",
+    "dur": "0.7",
+    "tail": "  ✅ Não recria os grupos já feitos → 4/4 reaproveitados |   ✅ Acaba os 8 espaços → 8/8 |   8 OK / 0 FALHOU | [DARKRPG] Tentativa 1/3 falhou: rate-overlimit | [DARKRPG] Tentativa 2/3 falhou: rate-overlimit | [DARKRPG] Tentativa 3/3 falhou: rate-overlimit"
+  },
+  {
+    "file": "scripts/test-canal-super.js",
+    "status": "pass",
+    "dur": "11.7",
+    "tail": "  ✅ super grupos → flag ligada |   ✅ super barra não-dono |   ✅ super citada → divulga |   ✅ super foto → mídia + legenda |   ✅ super vazio → ajuda | 🎉 CANAL-SUPER: 29 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-connect-central.js",
+    "status": "fail",
+    "dur": "2.6",
+    "tail": "    '\\n' + |     '⭐ Para usar todos os comandos, compra o *VIP*.\\n' + |     '🏠 Para activar o bot no teu grupo, adiciona-o e usa o *trial de 3 dias* ou contrata o aluguel.\\n', |   expected: /trial de 7 dias/, |   operator: 'match' | }"
+  },
+  {
+    "file": "scripts/test-control-security.js",
+    "status": "pass",
+    "dur": "1.0",
+    "tail": "✓ Real Socket.IO rejects anonymous/free sessions and accepts an owner session | ✓ An authenticated owner session does not authorize a cross-origin socket | [RPG-RESET v7.88] mundo zerado: 5 personagens antigas apagadas | ✓ RPG legacy reset is a no-op without explicit confirmation; repeated confirmed calls stay idempotent | ✓ Lazy imports resolve to the actual source/package location | CONTROL SECURITY: 7 groups OK / 0 falhas; loopback only, mock RPG storage"
+  },
+  {
+    "file": "scripts/test-conversation-cancellation.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "✓ Other participants and chats cannot cancel this participant | ✓ An older queued request cannot overwrite/cancel the active newest turn | ✓ Safety/moderation or explicit command work is not retrospectively cancelled | ✓ Pause aborts in-flight chat, while a duplicate/older receipt does not abort fresh work | ✓ Finishing a conversation cleans up its signal, but not another participant | CONVERSATION CANCELLATION: 6 groups OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-comunidades-real.js",
+    "status": "pass",
+    "dur": "4.0",
+    "tail": "▸ F. Baileys sem suporte a comunidades |   ✅ Avisa em vez de crashar → Esta versao do Baileys nao suporta comunidades |   13 OK / 0 FALHOU | [DARKRPG] Tentativa 1/3 falhou: o WhatsApp não devolveu o ID do grupo | [DARKRPG] Tentativa 2/3 falhou: o WhatsApp não devolveu o ID do grupo | [DARKRPG] Tentativa 3/3 falhou: o WhatsApp não devolveu o ID do grupo"
+  },
+  {
+    "file": "scripts/test-central-historico.js",
+    "status": "pass",
+    "dur": "11.5",
+    "tail": "✅ Central histórico: proveniência, saída e comunidades validadas."
+  },
+  {
+    "file": "scripts/test-conversation-memory.js",
+    "status": "pass",
+    "dur": "1.0",
+    "tail": "CONVERSATION MEMORY: concurrent creation, 100 atomic appends, context separation and delivery observer OK; mocked storage only"
+  },
+  {
+    "file": "scripts/test-deepseek.js",
+    "status": "pass",
+    "dur": "2.2",
+    "tail": "  ✅ erros não são cacheados |   ✅ aiCacheSet é função |   ✅ deepseek aparece no providerStatus |   ✅ deepseek fails contabilizado |   ✅ módulos carregam sem erro | 22 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-diag-producao.js",
+    "status": "fail",
+    "dur": "0.2",
+    "tail": "▸ 1. O serviço está de pé? |   ❌ Responde ao /health → db=undefined bot=undefined |   ❌ MongoDB ligado | ▸ 2. O código novo está lá? |   ❌ /diag não existe → o Render está a correr código ANTIGO. |      Faz Manual Deploy no painel do Render."
+  },
+  {
+    "file": "scripts/test-decrypter-dashboard.js",
+    "status": "pass",
+    "dur": "5.0",
+    "tail": "[Cases] 2578 cases carregados | 1541 fontes extraídas | ✅ Decrypter: OpenVPN upstream real, V2Box e rota do dashboard validados. | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-downloads-audit.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "📥 DOWNLOADS: 116/116 comandos com handler real | ✅ Nenhum comando de DOWNLOADS está morto."
+  },
+  {
+    "file": "scripts/test-dono-audit.js",
+    "status": "pass",
+    "dur": "2.4",
+    "tail": "👑 DONO & SISTEMA: 62/62 comandos com handler real |   ✅ interno escondido: _adultSend |   ✅ interno escondido: __change_theme_handler__ | ─────────────────────────────── | ✅ 64 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-downloads-menu.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "DOWNLOADS MENU: 5 comandos canónicos visíveis; 21 nomes (16 aliases) classificados e descritos."
+  },
+  {
+    "file": "scripts/test-downloads-real.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ shazam letra tem fallback grátis |   ✅ descrição do shazam já não é \"Codifica\" → Identifica a música pela letra |   ✅ descrição do shazam fala de música → Identifica a música pela letra |   ✅ md5 continua \"Codifica ou descodifica\" → Codifica ou descodifica texto | ─────────────────────────────── | ✅ 21 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-e2e-whatsapp.js",
+    "status": "fail",
+    "dur": "6.6",
+    "tail": "[Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError | [Aura memória] Histórico indisponível: TypeError"
+  },
+  {
+    "file": "scripts/test-economia-audit.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "╔═══ 1. Donos/misc saíram da economia ═══╗ | ╔═══ 2. RPG legítimo continua em economia ═══╗ | ─────────────────────────────── | ✅ 64 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-escudo784.js",
+    "status": "fail",
+    "dur": "0.1",
+    "tail": "  ✅ kick confirmado curto |   ✅ remoção desligada dito |   ❌ print: resumo dos grupos  |   ❌ print: partilhar contacto  |   ✅ cooldown 20s | 💥 ESCUDO-784: 24 OK / 2 FALHOU"
+  },
+  {
+    "file": "scripts/test-escudo785.js",
+    "status": "pass",
+    "dur": "0.7",
+    "tail": "  ✅ autoDL só com redes |   ✅ autoDL c/ grupo sem redes não baixa yt |   ✅ autoDL c/ só tiktok ignora yt |   ✅ autoDL c/ só tiktok baixa tiktok |   ✅ autoDL default baixa yt | 🎉 ESCUDO-785: 26 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-facebook-video-compat.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "FACEBOOK VIDEO: MP4 yuv444p convertido para H.264/yuv420p seguro para WhatsApp."
+  },
+  {
+    "file": "scripts/test-finalizacao-audit.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "╔═══ 1. stubs.js vazio ═══╗ | ╔═══ 2. Antigos órfãos têm handler ═══╗ | ─────────────────────────────── | ✅ 72 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-gif-espelho.js",
+    "status": "pass",
+    "dur": "1.5",
+    "tail": "  ✅ Tenor sem contentfilter=medium/high |   ✅ Giphy com rating=r (sem g/pg) |   ✅ Fontes consultadas em paralelo (Promise.allSettled) |   ✅ nekos.best com User-Agent de bot | ══════════════════════════════════════════ | 🎞️ GIF ESPELHO: 122 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-gif-generic.js",
+    "status": "pass",
+    "dur": "0.6",
+    "tail": "  ✅ 193/200 ações têm queries genéricas | ▸ 6. Prioridade de fontes (genéricas > anime) |   ✅ resolveCategory mantém campo reactions (anime) E generic | ══════════════════════════════════════════════════ | Resultados: 50 passaram, 0 falharam | ══════════════════════════════════════════════════"
+  },
+  {
+    "file": "scripts/test-canais-pro.js",
+    "status": "pass",
+    "dur": "33.2",
+    "tail": "  ✅ !canal lista mostra o adotado |   ✅ !canal divulgar reencaminha |   ✅ !canal postar texto publica | ═══ WIRING ═══ |   ✅ subs PRO ligados | 🎉 CANAIS-PRO: 28 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-group-entitlement.js",
+    "status": "pass",
+    "dur": "2.6",
+    "tail": "  ✅ !onlyadm off desactiva a política ligada por !soadm — {\"result\":true,\"out\":[{\"jid\":\"120363-entitlement@g.us\",\"text\":\"\",\"content\":{\"react\":{\"text\":\"⏳\",\"key\":{\"remoteJid\":\"120363-entitlement@g.us\",\"participant\":\"244900000003@s.whatsapp.net\",\"id\":\"Mvkgbm41e8mc\",\"fromMe\":false}}}},{\"jid\":\"120363-entitlement@g.us\",\"text\":\"🛡️ *BOT SÓ PARA ADMINS: OFF*\\n\\nOs membros voltam a poder usar o bot conforme as permissões do grupo.\\n\\nPara restringir: *!onlyadm on*\",\"content\":{\"text\":\"🛡️ *BOT SÓ PARA ADM"
+  },
+  {
+    "file": "scripts/test-group-notice-defaults.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "✅ group notice defaults OK"
+  },
+  {
+    "file": "scripts/test-group-trial-lifecycle.js",
+    "status": "fail",
+    "dur": "0.1",
+    "tail": "💥 GROUP-TRIAL LIFECYCLE: primeira entrada concede 7 dias"
+  },
+  {
+    "file": "scripts/test-grupos-pro.js",
+    "status": "pass",
+    "dur": "0.9",
+    "tail": "  ✅ slowmode off |   ✅ setwarnlimit 5 |   ✅ setwarnlimit inválido → ajuda |   ✅ slowmode barra não-admin |   ✅ backupgp no PV → só grupos | 🎉 GRUPOS-PRO: 15 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-handler-conversation-controls.js",
+    "status": "fail",
+    "dur": "0.0",
+    "tail": "    at Module._extensions..js (node:internal/modules/cjs/loader:1623:10) |     at Module.load (node:internal/modules/cjs/loader:1266:32) |     at Module._load (node:internal/modules/cjs/loader:1091:12) |     at Function.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:164:12) |     at node:internal/main/run_main_module:28:49 | Node.js v20.20.2"
+  },
+  {
+    "file": "scripts/test-cap-planos.js",
+    "status": "pass",
+    "dur": "34.1",
+    "tail": "  ✅ reactiva após encerrar (5) |   ✅ alugar <jid> =20 outro grupo |   ✅ VIP não pode subtrair |   ✅ alugar sem número → carrossel/planos (não crash) | 🎉 C∆P + PLANOS: 51 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-ia-audit.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "🤖 IA & CHATBOTS: 71/71 comandos com handler real | ✅ Nenhum comando de IA & CHATBOTS está morto."
+  },
+  {
+    "file": "scripts/test-identidade.js",
+    "status": "fail",
+    "dur": "0.0",
+    "tail": "    at process.processTicksAndRejections (node:internal/process/task_queues:95:5) { |   errno: -2, |   code: 'ENOENT', |   syscall: 'open', |   path: '/home/user/darknet-tunnel/src/bot/stickerMaker.js' | }"
+  },
+  {
+    "file": "scripts/test-definestickwm.js",
+    "status": "fail",
+    "dur": "21.4",
+    "tail": "  ❌ ajuda sem marca  |   ❌ status mostra bloco  |   ❌ skipGroupWm respeitado  |   ❌ sem jid não muda  | FALHOU: 9 | [StickerProfile] Erro ao obter perfil: Operation `groupsettings.findOne()` buffering timed out after 10000ms"
+  },
+  {
+    "file": "scripts/test-interacoes-audit.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "✅ Nenhum comando de INTERAÇÕES & FAMÍLIA está morto. |   ✅ GIF unificado: case usa gifHelper unificado |   ✅ GIF unificado: case delega gestos canónicos ao pacote |   ✅ GIF unificado: case não depende de chave Tenor |   ✅ GIF unificado: case não envia URL GIF crua |   ✅ GIF unificado: helper mantém fontes sem filtro de conteúdo"
+  },
+  {
+    "file": "scripts/test-interacoes-gif-routing.js",
+    "status": "pass",
+    "dur": "1.4",
+    "tail": "  ✅ tomate mantém handler com GIF |   ✅ proteger mantém handler com GIF |   ✅ baterrpg mantém handler com GIF |   ✅ sexo mantém handler com GIF |   ✅ beijob mantém handler com GIF | ✅ Interações antigas e novas partilham a rota GIF quando há comando canónico."
+  },
+  {
+    "file": "scripts/test-invisreal.js",
+    "status": "fail",
+    "dur": "0.0",
+    "tail": "=== v9.18 — AUDITORIA DO INVISÍVEL ═ ver do lado do ADM === | ✔ I1–I4 · RAPIDO: corpo limpo, ADM fora das menções, só onda no grupo, rasto apagado | ❌ AssertionError [ERR_ASSERTION]: I5b cartão de concorrente é apanhado (link no botão) | false !== true |     at /home/user/dark-bot/scripts/test-invisreal.js:135:10 |     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)"
+  },
+  {
+    "file": "scripts/test-jogos-audit.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "🎮 JOGOS & DIVERSÃO: 68/68 comandos com handler real | ✅ Nenhum comando de JOGOS & DIVERSÃO está morto."
+  },
+  {
+    "file": "scripts/test-humanizer.js",
+    "status": "pass",
+    "dur": "6.1",
+    "tail": "  ✅ PTT atraso 1.5–8s  |   ✅ reacção passa directo (sem presença/atraso)  |   ✅ envio de sistema (sem msg recebida): só jitter curto 233ms |   ✅ lerSemResponder não lê imediatamente  |   ✅ lerSemResponder ignora grupos  | 🎉 HUMANIZER: 10 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-linkcards.js",
+    "status": "fail",
+    "dur": "0.1",
+    "tail": "=== v9.17 — CARTÕES DE LINK + ANTI-LINK INTERACTIVO === | ❌ AssertionError [ERR_ASSERTION]: A2 link escondido no botão é detetado | false !== true |     at /home/user/dark-bot/scripts/test-linkcards.js:136:10 |     at process.processTicksAndRejections (node:internal/process/task_queues:95:5)"
+  },
+  {
+    "file": "scripts/test-listaclick.js",
+    "status": "pass",
+    "dur": "1.4",
+    "tail": "═══ 3. fallback escrito: número continua a funcionar ═══ |   ✅ escrita \"1\" escolhe o 1.º | ═══ 4. expirado / sem pendente ═══ |   ✅ sem pendente: false |   ✅ pendente velho expira | 🎉 LISTA-CLICK: 12 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-incoming-cases.js",
+    "status": "pass",
+    "dur": "9.8",
+    "tail": "── catálogo / submenus / AURA ── |   ✅ todos os novos comandos têm handler |   ✅ nenhum cai em \"outros\" (sem órfãos) |   ✅ AURA conhece os novos (sinónimos) | 🎉 INCOMING-CASES: 79 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-listas2.js",
+    "status": "pass",
+    "dur": "1.5",
+    "tail": "  ✅ ttstalk escolhe → vídeo |   ✅ anime mostra lista |   ✅ anime escolhe → detalhe |   ✅ filme mostra lista |   ✅ filme escolhe → detalhe por imdbID | 🎉 LISTAS2: 8 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-live-voip.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "✅ inbound marcado impossível | ✅ video marcado impossível | ✅ sem sessão por omissão | ✅ sem sessão não liga (não estraga) → sem_sessao_voip | ✅ número curto recusado | 6 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-logos-audit.js",
+    "status": "pass",
+    "dur": "0.3",
+    "tail": "  ✅ styleFor desconhecido → null | ╔═══ 3. Não há stubs ═══╗ |   ✅ naruto/rainbow/neon/graffiti fora de stubs |   ✅ total de comandos logo registados → 118 | ─────────────────────────────── | ✅ 22 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-marketing-funnel.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "  ✅ funnel apresenta trial, configuração e conversão sem prometer automático |   ✅ rota interna de marketing exige Dono |   ✅ kit interno proíbe disparo e DM não solicitada |   ✅ kit tem links e textos para WhatsApp e redes sociais |   ✅ sidebar expõe a central de marketing somente na área de negócio | MARKETING FUNNEL: 9 OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-media-provider-resilience.js",
+    "status": "pass",
+    "dur": "0.3",
+    "tail": "✅ !play usa a primeira busca válida, sem esperar API remota lenta | ✅ yt-dlp tem fallback Android automático, sem cookie, proxy ou chave | ✅ Pinterest usa a primeira fonte útil e o comando aponta para o motor multi-fonte | MEDIA PROVIDERS: rapidez e fallbacks aprovados."
+  },
+  {
+    "file": "scripts/test-listas.js",
+    "status": "pass",
+    "dur": "7.3",
+    "tail": "  ✅ ttks escolhe #3 → vídeo |   ✅ erome mostra álbuns |   ✅ erome escolhe → baixa álbum |   ✅ npc mostra lista |   ✅ npc escolhe → fala | 🎉 LISTAS: 37 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-menu-gif-policy.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "✅ main-menu video remains a normal video | ✅ all existing submenu video types are treated as GIF | ✅ GIF type plays as GIF in the main menu too | ✅ normal main-menu video is not changed | ✅ setmenu keeps explicit video/GIF detection | 7 verificações passaram."
+  },
+  {
+    "file": "scripts/test-menu-routing.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "╔═══ Menustatus nativo (curated) ═══╗ |   ✅ contém ping |   ✅ contém perfil |   ✅ contém diagnostico | ─────────────────────────────── | ✅ 15 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-mediacloud.js",
+    "status": "pass",
+    "dur": "2.0",
+    "tail": "  ✅ mdel apaga da nuvem do bot  |   ✅ apagado já não existe  |   ✅ não-dono bloqueado no up  |   ✅ não-dono bloqueado no del  |   ✅ mup sem mídia avisa  | 🎉 MEDIACLOUD: 14 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-message-router-controls.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "MESSAGE ROUTER CONTROLS: priority under saturation, same-batch pause, replay dedup, moderation, FIFO, arrival cancellation under a full queue and 4 invalid capacity values OK"
+  },
+  {
+    "file": "scripts/test-meta-ai-add.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "META AI: adição confirmada, recusa honesta e handler único aprovados. | [ADDAI] WhatsApp recusou a adição (status 403)"
+  },
+  {
+    "file": "scripts/test-monetizacao.js",
+    "status": "pass",
+    "dur": "0.9",
+    "tail": "  ✅ rejeitar confirma |   ✅ rejeitar avisa o grupo + motivo |   ✅ rejeitar persiste status |   ✅ rejeitar duplo avisa |   ✅ rejeitar aprovado bloqueia | 🎉 MONETIZAÇÃO: 14 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-musica-card.js",
+    "status": "pass",
+    "dur": "4.1",
+    "tail": "[Cases] 2578 cases carregados | 1541 fontes extraídas |   ✅ somcode registado |   ✅ codsom registado |   ✅ codesom registado | 🎉 MUSICA CARD: 42 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-comunidade-adopcao.js",
+    "status": "timeout",
+    "dur": "45.0",
+    "tail": "[DARKRPG] Criando Reinos & Embaixadas (na comunidade) | [DARKRPG] Grupo criado: Reinos & Embaixadas → novo1@g.us | [DARKRPG] Criando Portais Regionais (na comunidade) | [DARKRPG] Grupo criado: Portais Regionais → novo2@g.us | [DARKRPG] Criando Arena das Sombras (na comunidade) | [DARKRPG] Grupo criado: Arena das Sombras → novo3@g.us"
+  },
+  {
+    "file": "scripts/test-ondatema.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✔ NOMES CURTOS: 20 aliases vivos + categorias owner | ✔ RASTO SELADO: foto do dono + comandos + assistente invisível = zero prova no grupo | ✔ LISTA DE COMANDOS: painel de texto puro com os nomes novos | ✔ TEMA ARANHA: uma escolha, toda a cara do cliente muda (e os botões sobrevivem) | ✔ HUB: tudo navegável à mão | ✅ v9.18 — onda curta, rasto selado, tema aranha, lista completa"
+  },
+  {
+    "file": "scripts/test-pack.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ link de canal guardado no grupo → https://whatsapp.com/channel/0029VbDMnJs6buMDAqf2Fq1z |   ✅ link inválido recusado → ❌ Não consegui confirmar que o destino está acessí |   ✅ subcomando desconhecido → ❓ Subcomando desconhecido: *batata* | Usa  | ─────────────────────────────── | ✅ 35 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-native-sticker-pack.js",
+    "status": "fail",
+    "dur": "1.1",
+    "tail": "❌ native sticker pack: AssertionError [ERR_ASSERTION]: publisher de todos os cards inclui o bot e a marca | + actual - expected | + 'Marca Dark • DARK BOT' | - 'DARK BOT • Marca Dark' |     at /home/user/dark-bot/scripts/test-native-sticker-pack.js:86:10"
+  },
+  {
+    "file": "scripts/test-pagvida.js",
+    "status": "pass",
+    "dur": "1.1",
+    "tail": "=== v9.19 — MÉTODOS DOS PAINÉIS REAIS (funil · TTL · créditos) === | ✔ FUNIL: saudação→resposta→oferta; janela expira; off limpo | ✔ VIDA/TTL: apaga SÓ os posts do dono, no prazo, com aviso honesto no painel | ✔ CRÉDITOS: emito→resgato→consumo→bloqueeio→upsell; 1 código = 1 uso; off limpo | ✔ SUPERFÍCIE: menu, lista e categorias ao dia | ✅ v9.19 — os métodos certos dos painéis reais, copiados à luz do dia"
+  },
+  {
+    "file": "scripts/test-menu18.js",
+    "status": "fail",
+    "dur": "9.8",
+    "tail": "  ✅ Busca por nome funciona → 4 de yande.re |   ❌ GIF animado entrega bytes reais → HTTP 404 |   ✅ Shorts/animados encontrados → 1 de konachan.com |   ❌ GIF → figurinha ANIMADA → HTTP 404 |   31 OK / 2 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-perf.js",
+    "status": "fail",
+    "dur": "3.8",
+    "tail": "     1x config:owner_number |      1x config:auto_decrypt_enabled |      1x config:ai_auto_enabled |      1x User.findOne |   7 OK / 2 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-pinpacks-pack.js",
+    "status": "fail",
+    "dur": "0.1",
+    "tail": "  ❌ WM description 4 linhas  |   ❌ publisher do pack = brand  |   ✅ makePackId formato |   ✅ makePackId estável no mesmo pack |   ✅ makePackId difere entre packs | FALHOU: 3"
+  },
+  {
+    "file": "scripts/test-pinterest-pin.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "  ✅ not video jpg |   ✅ normalize image |   ✅ normalize video |   ✅ normalize remove CSS colado após URL Pinterest |   ✅ normalize lixo | OK  —  0 falhas"
+  },
+  {
+    "file": "scripts/test-personality.js",
+    "status": "fail",
+    "dur": "2.0",
+    "tail": "  ❌ Testes falharam: 1 |   📈 Total: 78 |   🎯 Taxa de sucesso: 98.7% | ⚠️ ERROS ENCONTRADOS: |   - Offline greeting/owner - conteúdo correto | ======================================================================"
+  },
+  {
+    "file": "scripts/test-play-card.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "[INFO] [PLAY AUDIO] a tentar motor local (ytdl) para https://youtu.be/AAAAAAAAAAA... | PLAY FLOW: official native card, audio delivery and text fallback passed. | [WARN] [PLAY AUDIO] primário não entregou jid=test@s.whatsapp.net; a tentar motor local: URL expirada | [WARN] [MUSIC-SEND] áudio recusado; fallback documento jid=test@s.whatsapp.net erro=mock audio upload rejected | [WARN] [PLAY AUDIO] primário não entregou jid=test@s.whatsapp.net; a tentar motor local: mock provider unavailable | [ER"
+  },
+  {
+    "file": "scripts/test-prefixo-auto.js",
+    "status": "pass",
+    "dur": "0.8",
+    "tail": "═══ CASE !prefixo ═══ |   ✅ !prefixo envia TEXTO PURO curto (v9.15 — abre em tudo) |   ✅ linha final traz o código para copiar | ═══ WIRING ═══ |   ✅ handler: hook antes do gate (RE + send) | 🎉 PREFIXO-AUTO: 21 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-paircode-conexao.js",
+    "status": "pass",
+    "dur": "6.3",
+    "tail": "  ✅ rejeita se a ligação fechar (403) |   ✅ timeout se o servidor nunca responder | ╔═══ 5. Sequência completa do pair code ═══╗ |   ✅ pair só depois do servidor ficar pronto | 🎉 PAIR CODE: 15 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-printbugs3.js",
+    "status": "fail",
+    "dur": "2.3",
+    "tail": "  ✅ ordens a sério continuam a executar → 4/4 |   ✅ perguntas de leitura continuam a responder → 3/3 | ═══ 3. GERADOR DE PERSONAGENS RPG POR SELECÇÃO ═══ |   ✅ os cliques RPGPICK_ estão interceptados no commandHandler |   ❌ !rpgstart apresenta as raças e depois as classes → pendente1={\"step\":\"classe\",\"chatJid\":\"120363000000000000@g.us\",\"expira\":1796974396455,\"sta | 💥 teste rebentou: Cannot read properties of undefined (reading 'weapon')"
+  },
+  {
+    "file": "scripts/test-group-events-participants.js",
+    "status": "pass",
+    "dur": "31.7",
+    "tail": "✔ buildX9Text profissional | ✔ X9 cobre entrada, saída, remoção, promoção e rebaixamento com actor/alvo | ✔ event.author é mostrado no X9 de promoção | ✔ welcome2 artCard recebe NOME + caption limpa | ✔ grupo sem serviço: eventos opcionais ficam silenciosos | ✅ group-events participants OK"
+  },
+  {
+    "file": "scripts/test-planos.js",
+    "status": "fail",
+    "dur": "4.7",
+    "tail": "[Cases] 2578 cases carregados | 1541 fontes extraídas |   ✅ clique Contratar 30d: pedido registado  |   ✅ dono entrega contacto  | 💥 PLANOS: 30 OK / 1 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode') | [VIP Carousel] relay down"
+  },
+  {
+    "file": "scripts/test-downloads-delivery-smoke.js",
+    "status": "timeout",
+    "dur": "45.0",
+    "tail": "PASS: kwai: bytes MP4 reais no payload | PASS: facebook: normalização H.264/AAC/yuv420p antes do envio | PASS: soundcloud: bytes MP3 reais no payload | PASS: spotify: referência oficial (sem MP3) | Limite: bytes baixados de amostras públicas reais; providers e sock.sendMessage simulados. | Este teste NÃO verifica providers YouTube/redes sociais nem entrega real pelo WhatsApp."
+  },
+  {
+    "file": "scripts/test-render-singleton.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "✓ The real session watcher sees the already published singleton, without constructing another bot | ✓ Repeated health/dashboard access does not create more timers or listeners | ✓ Starting the session watcher first remains reentrancy-safe and idempotent | RENDER SINGLETON: 3 groups OK / 0 falhas; real watcher, mocked DB/socket/timers"
+  },
+  {
+    "file": "scripts/test-rankativos.js",
+    "status": "pass",
+    "dur": "1.7",
+    "tail": "╰────────────────────────╯ | ▸ 🥇 | ╔═══ 3. privado → aviso ═══╗ |   ✅ no PV diz \"só em grupos\" → 👥 O ranking de atividade é só em *grupo | ─────────────────────────────── | ✅ 7 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-request-cache-isolation.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "REQUEST CACHE ISOLATION: 8 scenarios OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-ranksemanal.js",
+    "status": "pass",
+    "dur": "1.8",
+    "tail": "  ✅ ranksemanal exclui semana velha/sem dados |   ✅ ranksemanal menciona os tops |   ✅ ranksemanal vazio simpático |   ✅ ranksemanal bloqueia PV |   ✅ rankativos mostra dados (path fix) | 🎉 RANK-SEMANAL: 12 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-roles.js",
+    "status": "pass",
+    "dur": "0.4",
+    "tail": "  ✅ Free em grupo              → 🆓 FREE          | INATIVO ❌ |   ✅ Free no privado            → 🆓 FREE          | INATIVO ❌ |   ✅ Dono no privado            → 👑 DONO SUPREMO  | ATIVO ✅ |   ✅ Fallback (ctx vazio)       → 🆓 FREE          | INATIVO ❌ |   ✅ Hierarquia Dono > VIP      → isOwner=true isVip=true isFree=false |   12 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-rpg-art-fast.js",
+    "status": "pass",
+    "dur": "2.3",
+    "tail": "╔══ DARK RPG — CARD & GIF RESILIENTES ══╗ |   ✅ Card de herói renderiza sem rede externa → 181029 |   ✅ GIF é MP4 válido ou cai para fallback seguro → 75193 |   2 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-pv-command-aura-fix.js",
+    "status": "pass",
+    "dur": "5.9",
+    "tail": "  ✅ commandHandler tem bloqueio de _pareceCmd para _auraMayReply |   ✅ commandHandler tem verificação de !_pareceCmd no atalho do Dono no PV |   ✅ commandHandler faz checagem sanCheck.eVazamento antes de sendMessage | ────────────────────────────────────────────────────────── | 🎉 RESULTADO: 39 OK / 0 FALHAS | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-rpg-carousel.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✅ quick_reply preserva o ID de raça completo | ✅ a carta de raça mantém título mesmo sem o cliente abrir a imagem | ✅ raça usa URL Pinterest no mesmo upload do carrossel Pinterest | ✅ a capa Pinterest é guardada em cache para não repetir busca | ✅ cache Pinterest é reutilizado | ✅ selo native_flow mixed é incluído"
+  },
+  {
+    "file": "scripts/test-rpg-combat-narrative.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✓ Combate narrativo: introdução, 3 decisões, armadilha, risco e vantagem tática validados."
+  },
+  {
+    "file": "scripts/test-rpg-community-onboarding.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "▸ D. O comando !meadm está registado e chama a promoção |   ✅ Alias !meadm está registado |   ✅ Handler !meadm promove o dono na comunidade guardada → {\"jid\":\"dark-ville@g.us\",\"members\":[\"244945280380@s.whatsapp.net\"],\"action\":\"promote\"} |   ✅ Handler confirma a promoção ao dono → ╔═══ ⚔️ 👑 ADMIN DARK VILLE ═══╗ | ║◆ Promoção concluída: agora és admin da comunidade DARK  |   16 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-rpg-comunidades.js",
+    "status": "pass",
+    "dur": "3.4",
+    "tail": "  ✅ Usou a comunidade certa → group:Avisos@999@g.us |   ✅ Subgrupo oficial usa linked_parent numa única query → {\"ok\":true,\"jid\":\"777777@g.us\",\"nome\":\"Oficial\",\"ligado\":true, |   ✅ Liga grupo existente à comunidade → Liguei este grupo à comunidade *a comunidade*. |   ✅ Sem comunidade avisa (não rebenta) → Não encontrei nenhuma comunidade onde eu esteja. Adiciona-me à |   18 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-rpg-cooldown.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "  ✅ Passou | Test 5: formatTime() - formata corretamente |   ✅ Passou | Test 6: getMessage() - gera mensagem formatada |   ✅ Passou | ✅ Todos os testes passaram!"
+  },
+  {
+    "file": "scripts/test-rpg-create-flow.js",
+    "status": "pass",
+    "dur": "0.7",
+    "tail": "✅ sessão expirada é apagada e pede rpgstart | ✅ cases registam rpgnome, rpgbio e rpgselecionar | ✅ case rpgnome encaminha para o wizard | ✅ router aceita token RPGCR com _ e - | ✅ router mantém RPGPICK legado com _ e - | ✅ TODOS OS TESTES PASSARAM"
+  },
+  {
+    "file": "scripts/test-rpg-grupo.js",
+    "status": "pass",
+    "dur": "2.4",
+    "tail": "  ✅ \"  !menu\" (espaços antes) é comando |   ✅ \"oi tudo bem\" NÃO é comando |   ✅ \"toca shakira\" NÃO é comando (conversa→comando) |   ✅ \"como vais?\" NÃO é comando | 🎉 RPG GRUPO + AURA: 30 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-rpg-internacional.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "  ✅ Cancelar devolve o escrow ao dono → cancelled | ▸ C. Visual único por nível, classe e grupo-território; comandos no gate |   ✅ Prompt do card inclui o grupo-território e tier de nível |   ✅ Card muda cache/seed quando nível ou região muda |   ✅ Gate reconhece regiões e mercado RPG |   12 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-rpg-pity.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "  ✅ Passou | Test 7: formatStatus() - formata corretamente |   ✅ Passou | Test 8: reset() - reseta contadores |   ✅ Passou | ✅ Todos os testes passaram!"
+  },
+  {
+    "file": "scripts/test-rpg-quest-buttons.js",
+    "status": "fail",
+    "dur": "0.0",
+    "tail": "✗ Quest button test failed: TypeError: Cannot read properties of undefined (reading 'titulo') |     at /home/user/dark-bot/scripts/test-rpg-quest-buttons.js:120:34"
+  },
+  {
+    "file": "scripts/test-rpg-story-mode.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "✓ Story Mode: Ruptura concluída, cliques antigos bloqueados, boss narrativo integrado (16 saves)."
+  },
+  {
+    "file": "scripts/test-rpg-visuals.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✓ Visuais RPG: 3 cenas compactas, envio seguro e comandos de card/GIF/galeria validados."
+  },
+  {
+    "file": "scripts/test-rpgmundo.js",
+    "status": "fail",
+    "dur": "0.0",
+    "tail": "  ✅ comunidade: grupo principal joga sem modorpg |   ✅ comunidade: grupo-arena também aberto |   ✅ comunidade: sem char continua a pedir registo |   ❌ reset: 1.ª vez zera o mundo  |   ❌ reset: 2.ª vez não mexe  | 💥 RPG-MUNDO: 17 OK / 2 FALHOU"
+  },
+  {
+    "file": "scripts/test-rpgui.js",
+    "status": "pass",
+    "dur": "0.7",
+    "tail": "  ✅ rpgsim passa o gate |   ✅ rpgescolher passa o gate | ═══ 4. REFAZER PERSONAGEM — confirma em vez de apagar ═══ |   ✅ com char: pergunta antes de apagar |   ✅ confirmação reinicia pelo pedido de nome | 🎉 RPG-UI: 17 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-renomear.js",
+    "status": "pass",
+    "dur": "11.8",
+    "tail": "  ✅ sem sticker → pede uso → 🎨 Responde a um sticker com: *.stickerrename* <pa |   ✅ com sticker mas sem nome → pede exemplo → 🎨 Ex: *.stickerrename* Dark Pack | Dark Net | Usa  |   ✅ buffer inválido → erro gracioso → ❌ sticker inválido | ─────────────────────────────── | ✅ 12 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-search-audit.js",
+    "status": "pass",
+    "dur": "0.2",
+    "tail": "🔎 SEARCH & STALK: 45/45 comandos com handler real | ✅ SEARCH & STALK completo."
+  },
+  {
+    "file": "scripts/test-segregacao-audit.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "╔═══ 1. 18+ ficam só no menu18 (categoria \"18\" = sem submenu) ═══╗ | ╔═══ 2. Acções directas = toggles + iniciar acção ═══╗ | ╔═══ 3. Donos continuam em owner · admins em admin ═══╗ | ─────────────────────────────── | ✅ 92 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-selecao-cmds.js",
+    "status": "fail",
+    "dur": "4.5",
+    "tail": "✅         owner:etiquetados        │▸ 📋 *Nenhum membro etiquetado neste grupo.* > 🌑 ᴅᴀʀᴋ ᴇɴɢɪɴᴇ ᴠ5 🕸️ | ✅         owner:etiquetaws         │▸ 🏷️ *SISTEMA DE ETIQUETAS*  │▸ *Comandos:* │▸ `!etiquetaws criar <nome>` — cria etiquet | ✅         owner:minhasetiquetas    │▸ 📋 *Nenhuma etiqueta criada.*  │▸ Use: │▸ `!etiquetaws criar <nome>` > 🌑 ᴅᴀʀᴋ ᴇɴɢɪɴᴇ ᴠ | SEL sem efeito real ao clicar: 2  |  admin:poststatus admin:statusgp | [SoundSticker] Proto patch failed: Cannot read properties of undef"
+  },
+  {
+    "file": "scripts/test-sessao-conflito.js",
+    "status": "pass",
+    "dur": "1.8",
+    "tail": "  ✅ Mostra o commit em execução |   ✅ Verifica se as correcções estão no código |   ✅ Mostra as guardas (ai_auto, disabled_*) |   ✅ Expõe conflitos de sessão |   ✅ Avisa se está mudo há muito tempo |   19 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-sticker-global.js",
+    "status": "pass",
+    "dur": "0.0",
+    "tail": "✅ autor parcial preserva o nome existente | ✅ autor novo e legado ficam sincronizados | ✅ alteração parcial preserva o link | ✅ getGlobalDefault devolve os metadados escolhidos | ✅ create sem ctx também recebe o default global | ✅ origem HTTPS de pack importado é preservada no EXIF"
+  },
+  {
+    "file": "scripts/test-leakgallery-thotster.js",
+    "status": "timeout",
+    "dur": "45.0",
+    "tail": "  Testing Thotster search (cosplay)... | [YTDLP] ═══ Dependências de Download ═══ | [YTDLP] yt-dlp:       ✅ v2026.12.06 | [YTDLP] ffmpeg:       ❌ Não instalado | [YTDLP] ffmpeg-static:✅ | [YTDLP] ═══════════════════════════════"
+  },
+  {
+    "file": "scripts/test-rules-engine.js",
+    "status": "fail",
+    "dur": "8.3",
+    "tail": "[YTDLP] ═══════════════════════════════ |   ❌ ensino pelo fluxo real → confirma e consome |   ❌ \"pizza\" no fluxo real → responde UHUL PIZZA (1x, IA não duplica) | ══════════════════════════════════════════════════ | 💀 RULES ENGINE: 22 OK / 3 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-sticker-vision.js",
+    "status": "pass",
+    "dur": "2.4",
+    "tail": "  ✅ toImageBuffers single |   ✅ extrai frame estático |   ✅ estático não marcado animado |   ✅ gif vira frame |   ✅ anim skip | OK  —  0 falhas"
+  },
+  {
+    "file": "scripts/test-stickers-audit.js",
+    "status": "pass",
+    "dur": "0.5",
+    "tail": "🎨 STICKERS & IMAGENS: 54/54 comandos com handler real | ✅ Nenhum comando de STICKERS & IMAGENS está morto."
+  },
+  {
+    "file": "scripts/test-sticker-universal.js",
+    "status": "pass",
+    "dur": "3.5",
+    "tail": "✅ GIF sai no canvas padrão 512×512 | ✅ GIF preserva a animação em WebP | ✅ vídeo sai no canvas padrão 512×512 | ✅ vídeo preserva a animação em WebP | ✅ metadados completos do pack são mantidos | 🎉 STICKER UNIVERSAL: 14 verificações passaram."
+  },
+  {
+    "file": "scripts/test-stickerly-search.js",
+    "status": "pass",
+    "dur": "4.9",
+    "tail": "  ✅ pesquisa gif também encontra |   ✅ getPack stickers |   ✅ sticker tem url https |   ✅ collectStickers junta vários |   ✅ collect reporta totalFound | OK  —  0 falhas"
+  },
+  {
+    "file": "scripts/test-submenus-full-audit.js",
+    "status": "pass",
+    "dur": "5.0",
+    "tail": "  • sel SEM handler: 0 ✅ | Itens totais sem handler: 0 ✅ | ──────────────────────────────────────────────────── | SEL_PATTERNS órfãos (padrão marca \"acção directa\" mas sem handler): |   ✅ nenhum órfão | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-submenus-organizados.js",
+    "status": "fail",
+    "dur": "7.9",
+    "tail": "  ✅ phantom moldura limpa |   ✅ rose moldura limpa |   ✅ steel moldura limpa |   ✅ pixel moldura limpa | ⚠️  SUBMENUS ORGANIZADOS: 39 OK / 1 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-temas.js",
+    "status": "fail",
+    "dur": "1.5",
+    "tail": "  ✅ getStyle(7) = FRAMES[7] | ╔═══ 5. previewTheme / listThemesText não rebentam ═══╗ |   ✅ previewTheme OK para os 31 |   ✅ listThemesText tem todos os nomes |   ✅ listThemesText sem \"undefined\" | ⚠️  TEMAS: 41 OK / 3 FALHOU"
+  },
+  {
+    "file": "scripts/test-texto-audit.js",
+    "status": "pass",
+    "dur": "0.3",
+    "tail": "✍️ TEXTO & UTILIDADES: 68/68 verificações OK | ✅ TEXTO & UTILIDADES completo."
+  },
+  {
+    "file": "scripts/test-submenus.js",
+    "status": "fail",
+    "dur": "6.9",
+    "tail": "  ✅ Dono VÊ o submenu do dono → 6580 chars | [SuperIntent] Ignorando conversa entre outros: NÃO-DIRETO (0%) | CONVERSATION_BETWEEN_OTHERS (80%) |   ✅ Free NÃO abre menu18 (VIP) → 💎 *Submenu exclusivo VIP.* | 🆓 Cargo actual: FREE |   15 OK / 2 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-video-whatsapp.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "✓ Vídeo WhatsApp: MP4 validado e duração 2:50 preservada."
+  },
+  {
+    "file": "scripts/test-viewonce-convert.js",
+    "status": "pass",
+    "dur": "4.2",
+    "tail": "✅ Queue stats: estrutura correcta {\"voando\":0,\"maxVoo\":8,\"fila\":0,\"maxFila\":50,\"drops\":0} | ✅ AuraTalk LRU: funciona correctamente | ══════════════════════════════════════════════════ | Resultados: 5 passaram, 0 falharam | ══════════════════════════════════════════════════ | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-visual-profile.js",
+    "status": "pass",
+    "dur": "0.4",
+    "tail": "  ✅ URL não HTTPS é ignorada |   ✅ avatar do grupo nunca substitui a foto da pessoa |   ✅ fallback local mantém foto de perfil no card |   ✅ welcome usa o resolvedor visual comum |   ✅ todos os cartões e GIFs RPG usam foto quando o WhatsApp permitir | PERFIL VISUAL: 8 OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-turbo.js",
+    "status": "fail",
+    "dur": "5.9",
+    "tail": "  ✅ rent: pixcode  |   ✅ rent: pedido mostra pixcode  |   ✅ rent: expira avisa  |   ✅ rent: expira sem duplicar  | TURBO: 170 OK / 3 FAIL | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-voip-fechar.js",
+    "status": "pass",
+    "dur": "0.9",
+    "tail": "╔═══ 2. _logoutWhatsApp ═══╗ |   ✅ sem sessão → false imediato | ╔═══ 3. apagarSessao não rebenta (sem sessão, sem Mongo) ═══╗ |   ✅ apagarSessao() conclui sem rebentar |   ✅ estado final off | 🎉 VOIP FECHAR: 8 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-voice.js",
+    "status": "pass",
+    "dur": "2.0",
+    "tail": "  🤫 Aura sussurra: |   📤 Enviar para 244945280380@s.whatsapp.net: {\"text\":\"_suspira_ ...Tô aqui meu Dark...\"}... |   😂 Aura ri: |   📤 Enviar para 244945280380@s.whatsapp.net: {\"text\":\"_sorri_ 😊\"}... | ================================================== | ✅ SISTEMA DE VOZ TESTADO"
+  },
+  {
+    "file": "scripts/test-rpg-audit.js",
+    "status": "pass",
+    "dur": "39.7",
+    "tail": "║◆ ⛰️ *MONTANHA* — ⚠️ | ║◆ Pic |   ✅ !mundial responde (degrada sem DB, não rebenta) → ╔═══ ⚔️ 🌍 RANKING MUNDIAL ═══╗ | ║◆ ⚠️ Sem base de dados liga |   26 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-voip-qr.js",
+    "status": "pass",
+    "dur": "0.9",
+    "tail": "  ✅ callback recebe data URL | ╔═══ 3. Terminal continua a funcionar (fallback) ═══╗ |   ✅ terminal ainda imprime (ASCII) | ╔═══ 4. disponivel() não cola false ═══╗ |   ✅ disponivel() responde sem rebentar | 🎉 VOIP QR: 6 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-wa-timeout.js",
+    "status": "pass",
+    "dur": "0.1",
+    "tail": "WA TIMEOUT: OK / 0 falhas"
+  },
+  {
+    "file": "scripts/test-welcome-goodbye.js",
+    "status": "fail",
+    "dur": "0.1",
+    "tail": "  ✔ schema.goodbyeWithMedia | === 5. whatsapp.js liga group-participants.update === |   ✔ event group-participants.update |   ✔ chama groupEvents.handle | ─────────────────────────────── | ❌ 49 OK / 7 FALHOU"
+  },
+  {
+    "file": "scripts/test-votacao.js",
+    "status": "pass",
+    "dur": "1.4",
+    "tail": "✔ votação da casa: botões, 1 pessoa 1 voto, empate, secreta, gates de admin | ✔ convite: sucesso/pendente/revogado/409 — cada um com a sua cara | ✔ AURASEL: decisão do cartão ligada ao motor certo (fim do «link inválido» falso) | ✔ link do dono no PV: idem | ✔ anti-falsificação: sem contagem duplicada nem reações inventadas | OK / test-votacao — enquetes, votos, reação de canal e convite a mentir menos (v9.16)"
+  },
+  {
+    "file": "scripts/test-stickpack-link.js",
+    "status": "fail",
+    "dur": "21.3",
+    "tail": "  ❌ pesquisa sem marca: packId do nome  |   ✅ pesquisa+marca: link do grupo no packUrl |   ❌ skipGroupWm ainda mete packUrl  |   ✅ skipGroupWm ainda mete packId | FALHOU: 3 | [StickerProfile] Erro ao obter perfil: Operation `groupsettings.findOne()` buffering timed out after 10000ms"
+  },
+  {
+    "file": "scripts/test-render-bootstrap.js",
+    "status": "timeout",
+    "dur": "45.0",
+    "tail": "======================================================= | Error: HTTP remained blocked by WhatsApp startup |     at Timeout.<anonymous> (/home/user/dark-bot/scripts/test-render-bootstrap.js:67:108) |     at listOnTimeout (node:internal/timers:581:17) |     at process.processTimers (node:internal/timers:519:7) | ⚠️ Não foi possível repor avisos de grupo: Operation `groupsettings.updateMany()` buffering timed out after 10000ms"
+  },
+  {
+    "file": "scripts/test-ytdl-quality-routing.js",
+    "status": "pass",
+    "dur": "3.8",
+    "tail": "YTDL QUALITY ROUTING: 10 checks passed. | [YTDLP] ═══ Dependências de Download ═══ | [YTDLP] yt-dlp:       ✅ v2026.12.06 | [YTDLP] ffmpeg:       ❌ Não instalado | [YTDLP] ffmpeg-static:✅ | [YTDLP] ═══════════════════════════════"
+  },
+  {
+    "file": "scripts/test-zoeira-audit.js",
+    "status": "pass",
+    "dur": "3.5",
+    "tail": "😂 ZOEIRA & MEDIDORES: 25/25 medidores reais com GIF | ✅ Nenhum medidor de ZOEIRA está em stub fake."
+  },
+  {
+    "file": "scripts/test-votacao-stress.js",
+    "status": "pass",
+    "dur": "7.3",
+    "tail": "✔ S10 60 votos em paralelo — contagem selada, zero corrida no mapa | ✔ bónus: 200 rondas × 100 votos (20 000 votos no total) — exato todas | [Cases] 2578 cases carregados | 1541 fontes extraídas | ✔ S11 toque real (nativeFlow/lista/template/enquete): 3+2 taps → contagem selada | 🎉 STRESS: votos, seleção (botão e texto), trocas e rondas — tudo exato | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "scripts/test-rpg-contextos.js",
+    "status": "timeout",
+    "dur": "45.0",
+    "tail": "[YTDLP] yt-dlp:       ✅ v2026.12.06 | [YTDLP] ffmpeg:       ❌ Não instalado | [YTDLP] ffmpeg-static:✅ | [YTDLP] ═══════════════════════════════ | [gifHelper] ⏱️ Timeout após 10017ms para: work | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "test-suno-download.js",
+    "status": "pass",
+    "dur": "5.4",
+    "tail": "  ✅ Conversão para MP3 192kbps → 2281KB → 3425KB |   ✅ Ficheiro é MP3 válido (assinatura) → primeiros bytes: 49443304 | ═══ 6. SIMULAÇÃO DE ENTREGA (fakeSock) ═══ |   ✅ fakeSock aceita sendMessage de áudio → total enviadas: 1, tipo: audio | ═══ RESULTADO ═══ | 📊 17 OK / 0 FALHOU"
+  },
+  {
+    "file": "scripts/test-youtube-live.js",
+    "status": "pass",
+    "dur": "11.3",
+    "tail": "[YTDLP] yt-dlp:       ✅ v2026.12.06 | [YTDLP] ffmpeg:       ❌ Não instalado | [YTDLP] ffmpeg-static:✅ | [YTDLP] ═══════════════════════════════ | ✅ YouTube público sem credenciais: áudio 304940 B (yt-dlp); vídeo 744412 B (yt-dlp) em 8997 ms. | Limite: este teste confirma busca/download/bytes no servidor; a entrega por WhatsApp continua a exigir observação dos logs de uma instância conectada."
+  },
+  {
+    "file": "test-novas-funcoes.js",
+    "status": "pass",
+    "dur": "16.6",
+    "tail": "  ✅ bratvid → figurinha enviada → 1 mensagens | ═══ 7. registo no catálogo ═══ |   ✅ 7 comandos registados → todos presentes | ═══ RESULTADO ═══ | 📊 16 OK / 0 FALHOU | [SoundSticker] Proto patch failed: Cannot read properties of undefined (reading 'encode')"
+  },
+  {
+    "file": "test-downloads-music-video.js",
+    "status": "fail",
+    "dur": "33.6",
+    "tail": "═══ 8. SAÚDE DOS MOTORES ═══ |   ✅ yt-dlp instalado → 2026.12.06 |   ✅ ffmpeg-static |   ✅ ytdl exports getAudio/getVideo | ═══ RESULTADO ═══ | 📊 23 OK / 1 FALHOU"
+  }
+]
