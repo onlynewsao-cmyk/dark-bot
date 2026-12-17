@@ -22,6 +22,10 @@ const COLLECTION = 'session_backups';
 const MAX_BACKUPS = 10;
 const INTERVALO_MS = 6 * 60 * 60 * 1000; // 6h
 
+function docsParaMapa(docs) {
+  return Object.fromEntries(docs.map((doc) => [doc.fileName, doc.content]));
+}
+
 function _modelo() {
   if (mongoose.models.SessionBackup) return mongoose.models.SessionBackup;
   const schema = new mongoose.Schema({
@@ -53,13 +57,17 @@ async function guardar(origem = 'auto', nota = '') {
       } catch { valido = false; }
     }
     const MB = _modelo();
-    await MB.create({ origem, nota, valido, numero: '', docs: docs.length, dados: docs.map((d) => [d.fileName, d.content]) });
+    await MB.create({ origem, nota, valido, numero: '', docs: docs.length, dados: docsParaMapa(docs) });
     // rotação: mantém só as últimas MAX_BACKUPS
     const velhos = await MB.find({}).sort({ criadoEm: -1 }).skip(MAX_BACKUPS).select('_id').lean();
     if (velhos.length) await MB.deleteMany({ _id: { $in: velhos.map((v) => v._id) } });
     console.log(`[SESSÃO-BACKUP] ✅ guardado (${docs.length} docs, ${valido ? 'válido' : 'SUSPEITO'}, origem: ${origem})`);
     return { ok: true, docs: docs.length, valido };
-  } catch (e) { console.warn('[SESSÃO-BACKUP] erro ao guardar:', e.message); return { ok: false, motivo: e.message }; }
+  } catch (e) {
+    const tipo = e?.name === 'ValidationError' ? 'ValidationError' : 'erro interno';
+    console.warn(`[SESSÃO-BACKUP] erro ao guardar snapshot (${tipo}); detalhes omitidos por segurança.`);
+    return { ok: false, motivo: 'erro-ao-guardar' };
+  }
 }
 
 /** Lista os backups disponíveis (mais recentes primeiro). */
@@ -86,7 +94,10 @@ async function restaurar({ id = null, forcar = false } = {}) {
     }
     console.log(`[SESSÃO-BACKUP] ✅ restaurado backup de ${bk.criadoEm?.toISOString?.()} (${restaurados} docs)`);
     return { ok: true, restaurados, criadoEm: bk.criadoEm, origem: bk.origem };
-  } catch (e) { return { ok: false, motivo: e.message }; }
+  } catch (e) {
+    console.warn('[SESSÃO-BACKUP] erro ao restaurar; detalhes omitidos por segurança.');
+    return { ok: false, motivo: 'erro-ao-restaurar' };
+  }
 }
 
 /** Exporta a sessão como JSON portável (pro .savesess / dashboard). */
@@ -133,4 +144,4 @@ function abrir() {
   }
 }
 
-module.exports = { guardar, listar, restaurar, exportar, importar, arrancar, abrir };
+module.exports = { guardar, listar, restaurar, exportar, importar, arrancar, abrir, docsParaMapa };
