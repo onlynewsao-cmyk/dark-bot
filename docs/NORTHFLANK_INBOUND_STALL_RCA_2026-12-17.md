@@ -34,6 +34,7 @@ O `MessageCounterError` aparece após a reconexão e é compatível com a red en
 ## Verificação realizada
 
 - `npm ci --omit=dev` em cópia limpa, Node 22 e **sem `git` no PATH**: passou (526 pacotes); o `postinstall` aplicou o patch.
+- O primeiro build no Northflank falhou porque o Dockerfile copiava `scripts/` só depois de `npm ci`, enquanto o `postinstall` já executava o patch. O Dockerfile agora copia o patch script antes de `npm ci`; a mesma ordem de camadas passou em contexto limpo sem `git` (44 s, 526 pacotes).
 - `test:baileys-status-ack`, `test:session-backup-shape`, `test:baileys`, `test:asessions`, `test:syntax` e `test:ejs`: passaram.
 - `test-channel-and-status-fixes` falha num caso de moderação de status de grupo. A mesma falha foi reproduzida no commit original `96803d7`; não é introduzida por esta correção.
 - Não foi feito emparelhamento nem envio de mensagem a uma conta real durante o teste local.

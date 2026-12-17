@@ -11,8 +11,10 @@ RUN apt-get update \
 
 WORKDIR /app
 
-# Dependências primeiro (cache de camadas)
+# Dependências primeiro (cache de camadas). O postinstall aplica o patch Baileys,
+# por isso o script precisa existir antes de npm ci.
 COPY package.json package-lock.json ./
+COPY scripts/patch-baileys-status-ack.js ./scripts/patch-baileys-status-ack.js
 RUN npm ci --omit=dev \
  && (pip3 install --break-system-packages yt-dlp || pip3 install yt-dlp || true) \
  && mkdir -p /root/.config/yt-dlp \
