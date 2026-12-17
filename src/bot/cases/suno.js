@@ -13,6 +13,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const sunoCard = require('../sunoCard');
 
 module.exports = function (registerCase) {
 
@@ -77,7 +78,7 @@ module.exports = function (registerCase) {
     }
     if (!title) title = 'Suno Music';
 
-    return { title, artist, imageUrl: ogImage || null };
+    return { title, artist, imageUrl: ogImage || null, durationSeconds: sunoCard.duracaoDoHtml(html) };
   }
 
   async function trySunodl(clipId) {
@@ -158,33 +159,43 @@ module.exports = function (registerCase) {
 
   async function convertToMp3(buffer) {
     let ffmpegPath;
-    try { ffmpegPath = require('ffmpeg-static'); } catch { return null; }
-    
+    try { ffmpegPath = require('ffmpeg-static'); } catch { return { buffer: null, durationSeconds: null }; }
+
     const tmpIn = path.join(os.tmpdir(), `suno-in-${Date.now()}.m4a`);
     const tmpOut = path.join(os.tmpdir(), `suno-out-${Date.now()}.mp3`);
-    
-    fs.writeFileSync(tmpIn, buffer);
-    
-    return new Promise((resolve, reject) => {
-      const proc = spawn(ffmpegPath, ['-i', tmpIn, '-vn', '-ab', '192k', '-ar', '48000', '-y', tmpOut], { timeout: 30000 });
-      
-      proc.on('close', (code) => {
-        if (code === 0 && fs.existsSync(tmpOut)) {
-          const mp3 = fs.readFileSync(tmpOut);
-          try { fs.unlinkSync(tmpIn); } catch {}
-          try { fs.unlinkSync(tmpOut); } catch {}
-          resolve(mp3);
-        } else {
-          try { fs.unlinkSync(tmpIn); } catch {}
-          try { fs.unlinkSync(tmpOut); } catch {}
-          resolve(null);
-        }
-      });
-      proc.on('error', () => {
+    try { fs.writeFileSync(tmpIn, buffer); } catch { return { buffer: null, durationSeconds: null }; }
+
+    return new Promise((resolve) => {
+      let stderr = '';
+      let finished = false;
+      const cleanup = () => {
         try { fs.unlinkSync(tmpIn); } catch {}
         try { fs.unlinkSync(tmpOut); } catch {}
-        resolve(null);
+      };
+      const finish = (mp3) => {
+        if (finished) return;
+        finished = true;
+        const durationSeconds = sunoCard.duracaoDoFfmpeg(stderr);
+        cleanup();
+        resolve({ buffer: mp3, durationSeconds });
+      };
+
+      let proc;
+      try {
+        proc = spawn(ffmpegPath, ['-hide_banner', '-i', tmpIn, '-vn', '-ab', '192k', '-ar', '48000', '-y', tmpOut], { timeout: 30000 });
+      } catch { finish(null); return; }
+      proc.stderr?.on('data', (chunk) => {
+        if (stderr.length < 12000) stderr += chunk.toString().slice(0, 12000 - stderr.length);
       });
+      proc.on('close', (code) => {
+        if (code === 0 && fs.existsSync(tmpOut)) {
+          try {
+            const mp3 = fs.readFileSync(tmpOut);
+            finish(mp3.length > 10000 ? mp3 : null);
+          } catch { finish(null); }
+        } else finish(null);
+      });
+      proc.on('error', () => finish(null));
     });
   }
 
@@ -241,36 +252,68 @@ module.exports = function (registerCase) {
       })();
       const metadataP = clipId ? fetchMetadata(clipId).catch(() => null) : Promise.resolve(null);
       const [meta0, audio] = await Promise.all([metadataP, downloadP]);
-      const metadata = meta0 || { title: 'suno-audio', artist: 'Suno AI', imageUrl: null };
+      const metadata = meta0 || { title: 'suno-audio', artist: 'Suno AI', imageUrl: null, durationSeconds: null };
 
       logSuno('info', `[SUNO] download=${audio.buffer.length} bytes source=${audio.source}`);
 
-      // 3. Converter M4A → MP3
+      // 3. Converter M4A → MP3 e obter a duração do cabeçalho do áudio.
       let finalBuffer = audio.buffer;
-      let finalMime = 'audio/mpeg';
+      let finalMime = audio.ext === 'm4a' ? 'audio/mp4' : 'audio/mpeg';
+      let durationSeconds = metadata.durationSeconds || null;
 
       if (audio.ext === 'm4a') {
-        const mp3 = await convertToMp3(audio.buffer);
-        if (mp3 && mp3.length > 10000) {
-          finalBuffer = mp3;
-          logSuno('info', `[SUNO] convertido ${audio.buffer.length}→${mp3.length} bytes`);
+        const converted = await convertToMp3(audio.buffer);
+        durationSeconds = converted?.durationSeconds || durationSeconds;
+        if (converted?.buffer && converted.buffer.length > 10000) {
+          finalBuffer = converted.buffer;
+          finalMime = 'audio/mpeg';
+          logSuno('info', `[SUNO] convertido ${audio.buffer.length}→${converted.buffer.length} bytes`);
         }
       }
 
-      // 4. Capa
+      // 4. Capa + cartão de metadados da faixa.
       let coverBuffer = null;
       if (metadata.imageUrl) {
         try {
           const coverResp = await fetch(metadata.imageUrl, {
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+            signal: AbortSignal.timeout(10000),
           });
-          if (coverResp.ok) coverBuffer = Buffer.from(await coverResp.arrayBuffer());
+          const contentLength = Number(coverResp.headers.get('content-length') || 0);
+          if (coverResp.ok && (!contentLength || contentLength <= 15 * 1024 * 1024)) {
+            const candidate = Buffer.from(await coverResp.arrayBuffer());
+            if (candidate.length <= 15 * 1024 * 1024) coverBuffer = candidate;
+          }
         } catch {}
+      }
+
+      const cardInfo = { title: metadata.title, artist: metadata.artist, durationSeconds };
+      const cardCaption = sunoCard.legenda(cardInfo);
+      const cardImage = coverBuffer ? await sunoCard.criarImagem(coverBuffer, cardInfo) : null;
+      let cardSent = false;
+      if (cardImage) {
+        try {
+          await sock.sendMessage(from, {
+            image: cardImage, mimetype: 'image/jpeg', fileName: 'dark-net-suno-card.jpg', caption: cardCaption,
+          }, { quoted: msg });
+          cardSent = true;
+        } catch (e) {
+          logSuno('warn', `[SUNO] cartão personalizado falhou (${String(e?.message || e).slice(0, 60)})`);
+        }
+      }
+      if (!cardSent && coverBuffer) {
+        try {
+          await sock.sendMessage(from, { image: coverBuffer, caption: cardCaption }, { quoted: msg });
+          cardSent = true;
+        } catch {}
+      }
+      if (!cardSent) {
+        try { await sock.sendMessage(from, { text: cardCaption }, { quoted: msg }); } catch {}
       }
 
       // 5. Enviar áudio — padrão robusto com múltiplos fallbacks
       const safeTitle = metadata.title.replace(/[/\\?%*:|"<>\n]/g, '-').slice(0, 60);
-      const fileName = `${safeTitle}.mp3`;
+      const fileName = `${safeTitle}.${finalMime === 'audio/mpeg' ? 'mp3' : 'm4a'}`;
 
       const tryAudio = async () => sock.sendMessage(from, {
         audio: finalBuffer, mimetype: finalMime, fileName, ptt: false,
@@ -299,16 +342,6 @@ module.exports = function (registerCase) {
             throw new Error('não foi possível entregar a mídia');
           }
         }
-      }
-
-      // 6. Capa separada
-      if (coverBuffer) {
-        try {
-          await sock.sendMessage(from, {
-            image: coverBuffer,
-            caption: `🖼️ *${metadata.title}*\n👤 ${metadata.artist}\n\n🎵 Suno AI`
-          }, { quoted: msg });
-        } catch {}
       }
 
       // React final
