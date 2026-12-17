@@ -2,22 +2,29 @@
 
 const assert = require('assert');
 const mongoose = require('mongoose');
-const { docsParaMapa } = require('../src/bot/sessionBackup');
+const { docsParaBackup, entradasBackup } = require('../src/bot/sessionBackup');
 
 const docs = [
   { fileName: 'creds', content: '{"noiseKey":"test"}' },
-  { fileName: 'session-sender-device', content: '{"registrationId":123}' },
+  { fileName: 'session-test:1.0@example.test', content: '{"registrationId":123}' },
 ];
-const data = docsParaMapa(docs);
-assert.deepStrictEqual(data, {
-  creds: '{"noiseKey":"test"}',
-  'session-sender-device': '{"registrationId":123}',
-});
+const data = docsParaBackup(docs);
+assert.deepStrictEqual(data, docs);
 
-const schema = new mongoose.Schema({ dados: { type: Map, of: String } });
-const Model = mongoose.models.SessionBackupShapeTest || mongoose.model('SessionBackupShapeTest', schema);
-const backup = new Model({ dados: data });
+const backupSchema = new mongoose.Schema({ dados: { type: mongoose.Schema.Types.Mixed } });
+const Backup = mongoose.models.SessionBackupShapeTest || mongoose.model('SessionBackupShapeTest', backupSchema);
+const backup = new Backup({ dados: data });
 assert.ifError(backup.validateSync());
-assert.deepStrictEqual(Array.from(backup.dados.entries()), Object.entries(data));
+assert.deepStrictEqual(backup.dados, docs);
+assert.deepStrictEqual(entradasBackup(backup.dados), docs.map(({ fileName, content }) => [fileName, content]));
 
-console.log('Session backup Map: Mongo/Mongoose accepts the serialized fileName → content map.');
+const oldMapSchema = new mongoose.Schema({ dados: { type: Map, of: String } });
+const OldMap = mongoose.models.SessionBackupOldMapTest || mongoose.model('SessionBackupOldMapTest', oldMapSchema);
+const oldMap = new OldMap({ dados: Object.fromEntries(docs.map(({ fileName, content }) => [fileName, content])) });
+assert.ok(oldMap.validateSync(), 'Mongoose Map cannot represent dotted Baileys file names');
+assert.deepStrictEqual(entradasBackup(new Map(docs.map(({ fileName, content }) => [fileName, content]))), docs.map(({ fileName, content }) => [fileName, content]));
+assert.deepStrictEqual(entradasBackup(Object.fromEntries(docs.map(({ fileName, content }) => [fileName, content]))), docs.map(({ fileName, content }) => [fileName, content]));
+assert.deepStrictEqual(entradasBackup(docs), docs.map(({ fileName, content }) => [fileName, content]));
+assert.deepStrictEqual(entradasBackup(docs.map(({ fileName, content }) => [fileName, content])), docs.map(({ fileName, content }) => [fileName, content]));
+
+console.log('Session backup: Mixed supports dotted Baileys names and restores current/legacy formats.');

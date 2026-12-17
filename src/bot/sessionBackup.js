@@ -22,8 +22,19 @@ const COLLECTION = 'session_backups';
 const MAX_BACKUPS = 10;
 const INTERVALO_MS = 6 * 60 * 60 * 1000; // 6h
 
-function docsParaMapa(docs) {
-  return Object.fromEntries(docs.map((doc) => [doc.fileName, doc.content]));
+function docsParaBackup(docs) {
+  return docs.map((doc) => ({ fileName: doc.fileName, content: doc.content }));
+}
+
+function entradasBackup(dados) {
+  if (dados instanceof Map) return Array.from(dados.entries());
+  if (Array.isArray(dados)) {
+    return dados.map((entry) => Array.isArray(entry)
+      ? entry
+      : [entry?.fileName, entry?.content]);
+  }
+  if (dados && typeof dados === 'object') return Object.entries(dados);
+  return [];
 }
 
 function _modelo() {
@@ -35,7 +46,7 @@ function _modelo() {
     docs: { type: Number, default: 0 },
     valido: { type: Boolean, default: true },
     nota: { type: String, default: '' },
-    dados: { type: Map, of: String },              // fileName → content
+    dados: { type: mongoose.Schema.Types.Mixed }, // [{ fileName, content }]
   }, { collection: COLLECTION });
   mongoose.model('SessionBackup', schema);
   return mongoose.models.SessionBackup;
@@ -57,7 +68,7 @@ async function guardar(origem = 'auto', nota = '') {
       } catch { valido = false; }
     }
     const MB = _modelo();
-    await MB.create({ origem, nota, valido, numero: '', docs: docs.length, dados: docsParaMapa(docs) });
+    await MB.create({ origem, nota, valido, numero: '', docs: docs.length, dados: docsParaBackup(docs) });
     // rotação: mantém só as últimas MAX_BACKUPS
     const velhos = await MB.find({}).sort({ criadoEm: -1 }).skip(MAX_BACKUPS).select('_id').lean();
     if (velhos.length) await MB.deleteMany({ _id: { $in: velhos.map((v) => v._id) } });
@@ -88,7 +99,8 @@ async function restaurar({ id = null, forcar = false } = {}) {
     const bk = id ? await MB.findById(id) : await MB.findOne({ valido: true }).sort({ criadoEm: -1 });
     if (!bk) return { ok: false, motivo: 'sem-backup' };
     let restaurados = 0;
-    for (const [fileName, content] of (bk.dados || [])) {
+    for (const [fileName, content] of entradasBackup(bk.dados)) {
+      if (typeof fileName !== 'string' || typeof content !== 'string') continue;
       await Session.findOneAndUpdate({ fileName }, { content }, { upsert: true });
       restaurados++;
     }
@@ -144,4 +156,4 @@ function abrir() {
   }
 }
 
-module.exports = { guardar, listar, restaurar, exportar, importar, arrancar, abrir, docsParaMapa };
+module.exports = { guardar, listar, restaurar, exportar, importar, arrancar, abrir, docsParaBackup, entradasBackup };

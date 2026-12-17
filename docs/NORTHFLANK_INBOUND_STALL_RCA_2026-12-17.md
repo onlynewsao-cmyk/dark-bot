@@ -28,7 +28,7 @@ O `MessageCounterError` aparece após a reconexão e é compatível com a red en
    - envia ACK com `sendMessageAck`, preservando `class`, `type` e demais atributos suportados;
    - captura falhas de ACK sem deixar a fila offline presa;
    - falha o build se a versão/âncoras mudarem, em vez de iniciar silenciosamente sem a correção.
-2. `src/bot/sessionBackup.js` passava uma lista de pares `[fileName, content]` a um campo Mongoose `Map`, causando `Cast to Map failed`. Agora serializa como objeto `fileName → content`.
+2. `src/bot/sessionBackup.js` primeiro passava pares ao Mongoose `Map`; mesmo após trocar por objeto, nomes Signal com ponto (`session-…:1.0@…`) continuavam a falhar. O backup agora usa `Mixed` com lista `{ fileName, content }` e restaura também formatos antigos de objeto/Map/pares.
 3. O erro de backup era impresso com `e.message`, que incluía o valor serializado e, portanto, chaves privadas da sessão. O log e a resposta agora omitem detalhes da exceção.
 
 ## Verificação realizada
