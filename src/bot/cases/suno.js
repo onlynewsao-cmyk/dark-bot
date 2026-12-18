@@ -15,6 +15,22 @@ const path = require('path');
 const os = require('os');
 const sunoCard = require('../sunoCard');
 
+function normalizarUrlSuno(input) {
+  const raw = String(input || '').trim();
+  const match = raw.match(/(?:^|[\s<(])((?:https?:\/\/)?(?:www\.)?suno\.com\/(?:s|song)\/[a-z0-9_-]+(?:\?[^\s<>()]*)?)/i);
+  if (!match) return '';
+
+  const candidate = match[1].replace(/[),.;!?]+$/, '');
+  let parsed;
+  try { parsed = new URL(/^https?:\/\//i.test(candidate) ? candidate : `https://${candidate}`); } catch { return ''; }
+  if (!['suno.com', 'www.suno.com'].includes(parsed.hostname.toLowerCase())) return '';
+  if (!/^\/(?:s|song)\/[a-z0-9_-]+$/i.test(parsed.pathname)) return '';
+  if (parsed.protocol === 'http:') parsed.protocol = 'https:';
+  if (parsed.protocol !== 'https:') return '';
+  parsed.hash = '';
+  return parsed.toString();
+}
+
 module.exports = function (registerCase) {
 
   // Log que também entra no buffer do bot → visível em GET /api/bot/status
@@ -31,29 +47,43 @@ module.exports = function (registerCase) {
   // ═══ HELPERS INTERNOS ═══
 
   async function extractClipId(url) {
-    if (url.includes('/s/')) {
-      const shareCode = url.match(/\/s\/([a-zA-Z0-9]+)/)?.[1];
+    const parsed = new URL(url);
+    if (parsed.pathname.startsWith('/s/')) {
+      const shareCode = parsed.pathname.match(/^\/s\/([a-zA-Z0-9_-]+)/)?.[1];
       if (!shareCode) throw new Error('Link share inválido');
-      
-      const resp = await fetch(url, { 
+
+      const resp = await fetch(parsed.toString(), {
         redirect: 'follow',
-        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+        headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+        signal: AbortSignal.timeout(15000),
       });
-      
+
       const finalUrl = resp.url || '';
-      const clipId = finalUrl.match(/\/song\/([a-f0-9-]+)/)?.[1];
-      if (!clipId) throw new Error(`redirect não lido (status=${resp.status} → ${finalUrl.slice(0, 80) || 'sem url'})`);
+      let finalPath = '';
+      let clipId = null;
+      try {
+        const final = new URL(finalUrl);
+        finalPath = final.pathname.startsWith('/song/') ? '/song/[clip]' : final.pathname;
+        clipId = final.pathname.match(/^\/song\/([a-f0-9-]+)/i)?.[1] || null;
+      } catch {}
+      if (!resp.ok || !clipId) throw new Error(`redirect não lido (status=${resp.status} → ${finalPath || 'sem url'})`);
       return { clipId, songUrl: finalUrl };
     }
-    
-    const clipId = url.match(/\/song\/([a-f0-9-]+)/)?.[1];
+
+    const clipId = parsed.pathname.match(/^\/song\/([a-f0-9-]+)/i)?.[1];
     if (!clipId) throw new Error('Link inválido');
-    return { clipId, songUrl: `https://suno.com/song/${clipId}` };
+    return { clipId, songUrl: parsed.toString() };
   }
 
-  async function fetchMetadata(clipId) {
-    const resp = await fetch(`https://suno.com/song/${clipId}`, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' }
+  async function fetchMetadata(clipIdOrUrl) {
+    const reference = String(clipIdOrUrl || '');
+    const pageUrl = /^https?:\/\//i.test(reference)
+      ? normalizarUrlSuno(reference)
+      : `https://suno.com/song/${encodeURIComponent(reference)}`;
+    if (!pageUrl) throw new Error('Link Suno inválido');
+    const resp = await fetch(pageUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(15000),
     });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const html = await resp.text();
@@ -70,7 +100,7 @@ module.exports = function (registerCase) {
     }
 
     let title = (ogTitle && !/suno \| ai music generator/i.test(ogTitle)) ? ogTitle : '';
-    let artist = 'Suno AI';
+    let artist = 'Autor não identificado';
     const m = pageTitle.match(/^(.+?)\s+by\s+(.+?)\s*\|\s*Suno/i);
     if (m) {
       if (!title) title = m[1].trim();
@@ -205,9 +235,10 @@ module.exports = function (registerCase) {
     sock, m, msg, ctx, text, args, prefix, reply, react, from, isOwner
   }) => {
 
-    const url = ((text || '') + ' ' + (args || []).join(' ')).trim();
+    const input = ((text || '') + ' ' + (args || []).join(' ')).trim();
+    const url = normalizarUrlSuno(input);
 
-    if (!url) {
+    if (!input) {
       return reply(
         '🎵 *SUNO AI DOWNLOADER*\n\n' +
         '`!suno <link>`\n\n' +
@@ -217,8 +248,8 @@ module.exports = function (registerCase) {
       );
     }
 
-    if (!url.includes('suno.com')) {
-      return reply('❌ Link inválido. Deve ser do suno.com');
+    if (!url) {
+      return reply('❌ Link inválido. Usa um link suno.com/s/... ou suno.com/song/...');
     }
 
     // React usando m.react (mesmo padrão do !play)
@@ -250,9 +281,10 @@ module.exports = function (registerCase) {
         }
         throw new Error('download_failed');
       })();
-      const metadataP = clipId ? fetchMetadata(clipId).catch(() => null) : Promise.resolve(null);
+      const metadataP = fetchMetadata(clipId || url).catch(() => null);
       const [meta0, audio] = await Promise.all([metadataP, downloadP]);
-      const metadata = meta0 || { title: 'suno-audio', artist: 'Suno AI', imageUrl: null, durationSeconds: null };
+      if (!meta0) logSuno('warn', '[SUNO] metadados indisponíveis; cartão seguirá sem capa e autor identificado');
+      const metadata = meta0 || { title: 'Música do Suno', artist: 'Autor não identificado', imageUrl: null, durationSeconds: null };
 
       logSuno('info', `[SUNO] download=${audio.buffer.length} bytes source=${audio.source}`);
 
@@ -365,3 +397,5 @@ module.exports = function (registerCase) {
     }
   });
 };
+
+module.exports.normalizarUrlSuno = normalizarUrlSuno;

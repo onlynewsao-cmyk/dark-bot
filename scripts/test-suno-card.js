@@ -3,9 +3,13 @@
 const assert = require('assert');
 const sharp = require('sharp');
 const sunoCard = require('../src/bot/sunoCard');
+const sunoCase = require('../src/bot/cases/suno');
 
 async function main() {
   assert.strictEqual(sunoCard.MARCA, 'ᴅᴀʀᴋ ɴᴇᴛ 🕸️ ᴅᴀʀᴋ ʙᴏᴛ');
+  assert.strictEqual(sunoCase.normalizarUrlSuno('©Suno https://suno.com/s/shareCode123'), 'https://suno.com/s/shareCode123');
+  assert.strictEqual(sunoCase.normalizarUrlSuno('!suno suno.com/song/abc123'), 'https://suno.com/song/abc123');
+  assert.strictEqual(sunoCase.normalizarUrlSuno('https://evil.example/suno.com/s/abc123'), '');
   assert.strictEqual(sunoCard.parseDurationSeconds(185), 185);
   assert.strictEqual(sunoCard.parseDurationSeconds('PT3M5S'), 185);
   assert.strictEqual(sunoCard.parseDurationSeconds('03:05'), 185);
