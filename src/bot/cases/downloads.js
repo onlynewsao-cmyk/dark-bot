@@ -109,6 +109,11 @@ async function sendAudioCard(sock, jid, quoted, r) {
   try {
     const result = await sock.sendMessage(jid, { audio: finalBuffer, mimetype: mime, fileName, ptt: false }, { quoted });
     logMusic(sock, 'success', `[MUSIC-SEND] entregue como áudio ${details}`);
+    if (r.isDirectYoutube === false && r.source) {
+      await sock.sendMessage(jid, {
+        text: `ℹ️ _Nota de transparência:_ áudio entregue via *${r.source}* (fallback verificado), pois o YouTube directo não respondeu.${r.matchedUrl ? `\n🔗 ${r.matchedUrl}` : ''}`,
+      }, { quoted }).catch(() => {});
+    }
     return result;
   } catch (audioSendError) {
     // O upload de áudio é recusado ocasionalmente por clientes/servidores que

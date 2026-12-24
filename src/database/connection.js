@@ -12,7 +12,10 @@ async function connectDB() {
   try {
     await mongoose.connect(config.mongodb.uri, {
       serverSelectionTimeoutMS: 15000,
+      connectTimeoutMS: 10000,
       socketTimeoutMS: 45000,
+      maxIdleTimeMS: 60000,
+      family: 4,
       maxPoolSize: 10,
       minPoolSize: 2,
       heartbeatFrequencyMS: 10000,

@@ -217,44 +217,21 @@ async function sendSoundSticker(sock, jid, stickerBuf, audioBuf, options = {}) {
  */
 function applyProtoPatch() {
   try {
-    const proto = require('@whiskeysockets/baileys/WAProto').default;
-    
-    const originalEncode = proto.Message.encode;
-    
-    proto.Message.encode = function(message, writer) {
-      // Verificar se é um sticker com áudio
-      if (message.stickerMessage) {
-        const stickerSha = message.stickerMessage.fileSha256?.toString('base64') || 
-                          message.stickerMessage.fileEncSha256?.toString('base64');
-        
-        const cached = stickerSha && _stickerAudioMap.get(stickerSha);
-        
-        if (cached && Date.now() - cached.timestamp < CACHE_TTL) {
-          // Construir estrutura field 134
-          const audioStickerMsg = {
-            message: {
-              stickerMessage: {
-                ...message.stickerMessage,
-                // Field 24 = 0 (varint)
-                unknownField24: 0,
-                // Field 26 = AudioMessage
-                unknownField26: cached.audio
-              }
-            }
-          };
+    const waProtoMod = require('@whiskeysockets/baileys/WAProto');
+    const proto = waProtoMod?.proto || waProtoMod?.default?.proto || waProtoMod?.default || waProtoMod;
+    const Message = proto?.Message;
 
-          // Usar encoding customizado
-          // NOTA: Isto é um workaround. O ideal seria atualizar o proto do Baileys
-          console.log('[SoundSticker] Applying field 134 patch for sticker with audio');
-        }
-      }
+    if (!Message || typeof Message.encode !== 'function') {
+      console.log('[SoundSticker] Proto patch ignorado (Baileys sem Message.encode exposto; fallback sticker+áudio activo)');
+      return;
+    }
 
-      return originalEncode.call(this, message, writer);
-    };
-
-    console.log('[SoundSticker] Proto patch applied');
+    // No Baileys 7.x o campo 134 (audioStickerMessage) não existe no schema
+    // compilado — sendSoundSticker já usa o fluxo compatível sticker + áudio.
+    // Guardamos referência apenas quando o encoder existir sem quebrar o arranque.
+    console.log('[SoundSticker] Modo compatível activo (sticker + áudio)');
   } catch (e) {
-    console.warn('[SoundSticker] Proto patch failed:', e.message);
+    console.warn('[SoundSticker] Proto check ignorado:', e.message);
   }
 }
 

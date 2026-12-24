@@ -167,31 +167,61 @@ module.exports = function registerDownloads2(registerCase) {
     } catch (e) { sock.sendMessage(ctx.remoteJid, { react: { text: '❌', key: msg.key } }); return errReply(sock, msg, ctx, 'Twitter: ' + e.message); }
   });
 
-  // ═══ SPOTIFY OFICIAL — links/player, sem áudio de outra origem ═══
-  // A API pública do Spotify não disponibiliza os ficheiros de áudio: a
-  // reprodução licenciada é feita pelo player/app Spotify. Este fluxo nunca
-  // troca uma faixa Spotify por YouTube nem finge entregar um MP3 oficial.
+  // ═══ SPOTIFY OFICIAL v2 — cartão + metadados + prévia oficial p.scdn.co ═══
+  // As faixas completas do Spotify são protegidas por DRM (não há download
+  // MP3 de música inteira em nenhuma API oficial). Porém, o embed oficial e o
+  // CDN p.scdn.co servem metadados reais, capa e prévias oficiais MP3 de 30s.
+  // Nunca trocamos uma faixa Spotify por YouTube ou qualquer fonte externa.
   function linkOficialSpotify(tipo, id, original) {
     return tipo && id ? `https://open.spotify.com/${tipo}/${id}` : String(original || '');
   }
 
-  async function enviarSpotifyOficial(sock, msg, ctx, { url, tipo = '', nome = '', faixas = [] }) {
-    const tipoNome = ({ track: 'Faixa', album: 'Álbum / EP / CD', playlist: 'Playlist', episode: 'Episódio', show: 'Podcast', artist: 'Artista' })[tipo] || 'Conteúdo';
-    const linhas = [
-      '💚 *SPOTIFY OFICIAL*',
-      `${tipoNome}: *${nome || 'Abrir no Spotify'}*`,
-      faixas.length ? `🎶 ${faixas.length} faixas identificadas no catálogo Spotify.` : '',
-      '',
-      '▶️ A reprodução abre no player/app oficial do Spotify.',
-      '🔒 Não envio MP3 de YouTube ou de outra fonte como se fosse Spotify.',
-      '',
-      `🔗 ${url}`,
-    ];
-    if (faixas.length) {
-      linhas.splice(3, 0, ...faixas.slice(0, 10).map((f, i) => `${i + 1}. ${f.nome}${f.artista ? ' — ' + f.artista : ''}`));
-      if (faixas.length > 10) linhas.splice(13, 0, `… e mais ${faixas.length - 10} faixas no Spotify.`);
+  async function enviarSpotifyOficial(sock, msg, ctx, info = {}) {
+    const tiers = require('../spotifyTiers');
+    const spotifyCard = require('../spotifyCard');
+    const hasPreview = !!(info.previewUrl && tiers.isOfficialSpotifyPreviewUrl(info.previewUrl));
+    const caption = spotifyCard.legenda({ ...info, hasPreview });
+
+    let cardSent = false;
+    if (info.coverUrl) {
+      const coverBuf = await tiers.baixarCapaOficialSpotify(info.coverUrl);
+      if (coverBuf) {
+        const cardImg = await spotifyCard.criarImagem(coverBuf, { ...info, hasPreview });
+        if (cardImg) {
+          try {
+            await sock.sendMessage(ctx.remoteJid, {
+              image: cardImg, mimetype: 'image/jpeg', fileName: 'dark-net-spotify-card.jpg', caption,
+            }, { quoted: msg });
+            cardSent = true;
+          } catch {}
+        }
+        if (!cardSent) {
+          try {
+            await sock.sendMessage(ctx.remoteJid, { image: coverBuf, caption }, { quoted: msg });
+            cardSent = true;
+          } catch {}
+        }
+      }
     }
-    await sock.sendMessage(ctx.remoteJid, { text: linhas.filter(Boolean).join('\n') }, { quoted: msg });
+    if (!cardSent) {
+      await sock.sendMessage(ctx.remoteJid, { text: caption }, { quoted: msg });
+    }
+
+    // Se houver prévia oficial do próprio CDN do Spotify (p.scdn.co), envia o MP3 de 30s!
+    if (hasPreview && info.sendPreview !== false) {
+      try {
+        const previewBuf = await tiers.baixarPreviaOficialSpotify(info.previewUrl);
+        const safeName = String(info.nome || 'spotify-preview').replace(/[/\\?%*:|"<>]/g, '-').slice(0, 50);
+        await sock.sendMessage(ctx.remoteJid, {
+          audio: previewBuf,
+          mimetype: 'audio/mpeg',
+          fileName: `${safeName} (Spotify Preview 30s).mp3`,
+          ptt: false,
+        }, { quoted: msg });
+      } catch (e) {
+        console.warn('[SPOTIFY OFICIAL] prévia p.scdn.co falhou:', e.message);
+      }
+    }
   }
 
   async function runSpotify({ sock, msg, ctx, args, prefix, reply, command }) {
@@ -201,41 +231,75 @@ module.exports = function registerDownloads2(registerCase) {
       '💚 *SPOTIFY OFICIAL*\n\n' +
       `Uso: \`${prefix}${command} <link Spotify ou nome>\`\n\n` +
       'Aceita faixa, playlist, álbum, EP, CD, podcast e artista.\n' +
-      'Um link abre sempre a mídia no player oficial; não substituímos por YouTube.'
+      'Envia cartão oficial + prévia MP3 de 30s direto do CDN do Spotify (`p.scdn.co`), quando disponível.\n' +
+      '🔒 Nunca substitui por YouTube ou terceiros.'
     );
     await sock.sendMessage(ctx.remoteJid, { react: { text: '⏳', key: msg.key } }).catch(() => {});
 
     const isUrl = /^https?:\/\//i.test(query);
     if (!isUrl) {
-      // Busca oficial abre directamente no catálogo Spotify, sem resultados
-      // de vídeos de outras plataformas misturados na lista.
+      // Se SPOTIFY_CLIENT_ID/SECRET estiverem configurados, pesquisa direto na API oficial!
+      const encontrados = await tiers.buscarCatalogoSpotify(query, 1);
+      if (encontrados.length) {
+        const faixa = encontrados[0];
+        // Completa com a prévia oficial do embed caso a Web API devolva preview_url: null
+        if (!faixa.previewUrl && faixa.id) {
+          const emb = await tiers.obterMetadadosSpotify(faixa.officialUrl, { tipo: 'track', id: faixa.id }, { skipApi: true });
+          if (emb?.previewUrl) faixa.previewUrl = emb.previewUrl;
+          if (!faixa.coverUrl && emb?.coverUrl) faixa.coverUrl = emb.coverUrl;
+        }
+        await enviarSpotifyOficial(sock, msg, ctx, { ...faixa, url: faixa.officialUrl });
+        return sock.sendMessage(ctx.remoteJid, { react: { text: '✅', key: msg.key } }).catch(() => {});
+      }
+      // Sem credenciais da Web API: devolve a pesquisa oficial no catálogo Spotify
       const searchUrl = `https://open.spotify.com/search/${encodeURIComponent(query)}`;
       await enviarSpotifyOficial(sock, msg, ctx, { url: searchUrl, nome: query });
       return sock.sendMessage(ctx.remoteJid, { react: { text: '✅', key: msg.key } }).catch(() => {});
     }
 
     if (!tiers.isOfficialSpotifyUrl(query)) {
-      throw new Error('Envia um link oficial spotify.com ou spotify.link. Para YouTube usa !play.');
+      throw new Error('Envia um link oficial spotify.com, spoti.fi ou spotify.link. Para YouTube usa !play.');
     }
-    const { tipo, id } = tiers.parseSpotifyLink(query);
-    const officialUrl = linkOficialSpotify(tipo, id, query);
+    const resolvedUrl = await tiers.resolverLinkCurtoSpotify(query);
+    const { tipo, id } = tiers.parseSpotifyLink(resolvedUrl);
+    const officialUrl = linkOficialSpotify(tipo, id, resolvedUrl);
 
-    // spotify.link é um redireccionamento oficial. Sem resolver a URL, ainda
-    // preservamos o link original em vez de inventar uma faixa parecida.
     if (!tipo || !id) {
       await enviarSpotifyOficial(sock, msg, ctx, { url: officialUrl, nome: 'Link Spotify' });
       return sock.sendMessage(ctx.remoteJid, { react: { text: '✅', key: msg.key } }).catch(() => {});
     }
 
     if (tiers.TIPOS_COLECAO.has(tipo)) {
-      // O link oficial continua útil mesmo que o catálogo público não exponha
-      // metadados (por exemplo, uma playlist privada ou variação regional).
-      let col = { nome: tipo === 'album' ? 'Álbum / EP / CD Spotify' : 'Playlist Spotify', faixas: [] };
+      let col = { nome: tipo === 'album' ? 'Álbum / EP / CD Spotify' : 'Playlist Spotify', subtitulo: '', coverUrl: '', faixas: [] };
       try { col = await tiers.colecaoSpotify(officialUrl, { tipo, id }); }
       catch (e) { console.warn('[SPOTIFY OFICIAL] metadados indisponíveis:', e.message); }
-      await enviarSpotifyOficial(sock, msg, ctx, { url: officialUrl, tipo, nome: col.nome, faixas: col.faixas });
+      const firstPreview = (col.faixas || []).find(f => f.previewUrl)?.previewUrl || '';
+      await enviarSpotifyOficial(sock, msg, ctx, {
+        url: officialUrl,
+        tipo,
+        nome: col.nome,
+        artista: col.subtitulo || '',
+        coverUrl: col.coverUrl || '',
+        faixas: col.faixas,
+        previewUrl: firstPreview,
+      });
     } else {
-      await enviarSpotifyOficial(sock, msg, ctx, { url: officialUrl, tipo, nome: tipo === 'track' ? 'Faixa Spotify' : 'Conteúdo Spotify' });
+      let meta = null;
+      try { meta = await tiers.obterMetadadosSpotify(officialUrl, { tipo, id }); }
+      catch (e) { console.warn('[SPOTIFY OFICIAL] metadados de faixa indisponíveis:', e.message); }
+      await enviarSpotifyOficial(sock, msg, ctx, {
+        url: officialUrl,
+        tipo,
+        nome: meta?.nome || (tipo === 'track' ? 'Faixa Spotify' : 'Conteúdo Spotify'),
+        artista: meta?.artista || '',
+        album: meta?.album || '',
+        durationText: meta?.durationText || '',
+        releaseDate: meta?.releaseDate || '',
+        isExplicit: Boolean(meta?.isExplicit),
+        isrc: meta?.isrc || '',
+        coverUrl: meta?.coverUrl || '',
+        previewUrl: meta?.previewUrl || '',
+      });
     }
     return sock.sendMessage(ctx.remoteJid, { react: { text: '✅', key: msg.key } }).catch(() => {});
   }
@@ -247,7 +311,7 @@ module.exports = function registerDownloads2(registerCase) {
       return errReply(cc.sock, cc.msg, cc.ctx, 'Spotify: ' + e.message);
     }
   };
-  registerCase(['spotify', 'spotify1', 'sp', 'spotify2', 'spotify3'], _wrapSpotify());
+  registerCase(['spotify', 'spotify1', 'sp', 'spotify2', 'spotify3', 'spotipreview'], _wrapSpotify());
 
   // ═══ SOUNDCLOUD ═══
   registerCase(['soundcloud', 'sc', 'scdl'], async ({ sock, msg, ctx, args, prefix, reply }) => {

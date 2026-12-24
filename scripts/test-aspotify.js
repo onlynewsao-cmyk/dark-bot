@@ -37,17 +37,40 @@ function mockSock(sent) {
   const playlist = 'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M';
   ok(tiers.isOfficialSpotifyUrl(faixa), 'aceita open.spotify.com');
   ok(tiers.isOfficialSpotifyUrl('https://spotify.link/abc123'), 'aceita spotify.link oficial');
+  ok(tiers.isOfficialSpotifyUrl('https://spoti.fi/xyz789'), 'aceita spoti.fi oficial');
   ok(!tiers.isOfficialSpotifyUrl('https://notspotify.com/track/AAAA'), 'rejeita domínio parecido');
   ok(!tiers.isOfficialSpotifyUrl('https://youtu.be/abc'), 'rejeita YouTube');
+  ok(tiers.isOfficialSpotifyPreviewUrl('https://p.scdn.co/mp3-preview/40a780b231e5ed130483bec7917b6c9a4f8a4708'), 'aceita prévia oficial p.scdn.co');
+  ok(!tiers.isOfficialSpotifyPreviewUrl('https://youtube.com/audio.mp3'), 'rejeita áudio fora do p.scdn.co');
+  ok(!tiers.isOfficialSpotifyPreviewUrl('https://evil.example/mp3-preview/abc'), 'rejeita preview fake');
+  ok(tiers.isOfficialSpotifyImageUrl('https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02'), 'aceita capa oficial spotifycdn');
   ok(tiers.parseSpotifyLink(faixa).tipo === 'track', 'interpreta faixa');
   ok(tiers.parseSpotifyLink(album).tipo === 'album', 'interpreta álbum, EP e CD como album');
   ok(tiers.parseSpotifyLink(playlist).tipo === 'playlist', 'interpreta playlist');
+
+  // ── Extração de faixa com prévia oficial p.scdn.co ───────────
+  const trackEmbed = '<script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({
+    props: { pageProps: { state: { data: { entity: {
+      name: 'Never Gonna Give You Up',
+      type: 'track',
+      uri: 'spotify:track:4uLU6hMCjMI75M1A2tKUQC',
+      artists: [{ name: 'Rick Astley' }],
+      duration: 213560,
+      releaseDate: { isoString: '1987-11-12T00:00:00Z' },
+      isExplicit: false,
+      audioPreview: { url: 'https://p.scdn.co/mp3-preview/40a780b231e5ed130483bec7917b6c9a4f8a4708' },
+      visualIdentity: { image: [{ url: 'https://image-cdn-fa.spotifycdn.com/image/abc', maxWidth: 300 }] },
+    } } } } } }) + '</script>';
+  const fMeta = tiers.faixaDoHtml(trackEmbed, '4uLU6hMCjMI75M1A2tKUQC');
+  ok(fMeta.nome === 'Never Gonna Give You Up' && fMeta.artista === 'Rick Astley', 'lê nome e artista do embed oficial');
+  ok(fMeta.durationText === '3:34' && fMeta.releaseDate === '12/11/1987', 'formata duração e data do embed oficial');
+  ok(fMeta.previewUrl === 'https://p.scdn.co/mp3-preview/40a780b231e5ed130483bec7917b6c9a4f8a4708', 'extrai prévia oficial p.scdn.co');
 
   // ── Metadados vêm exclusivamente de open.spotify.com ─────────
   const urlsLidas = [];
   const embed = '<script id="__NEXT_DATA__" type="application/json">' + JSON.stringify({
     props: { pageProps: { state: { data: { entity: { title: 'EP Oficial', trackList: [
-      { uri: 'spotify:track:AAA', title: 'Faixa Um', subtitle: 'Artista' },
+      { uri: 'spotify:track:AAA', title: 'Faixa Um', subtitle: 'Artista', audioPreview: { url: 'https://p.scdn.co/mp3-preview/aaa' } },
       { uri: 'spotify:track:BBB', title: 'Faixa Dois', subtitle: 'Artista' },
     ] } } } } } }) + '</script>';
   const col = await tiers.colecaoSpotify(album, { tipo: 'album', id: '4LH4d3cOWNNsVw41Gqt2kv' }, {
@@ -55,6 +78,7 @@ function mockSock(sent) {
   });
   ok(col.fonte === 'open.spotify.com', 'coleção é identificada como fonte oficial');
   ok(col.faixas.length === 2 && col.faixas[0].nome === 'Faixa Um', 'lê as faixas do embed Spotify');
+  ok(col.faixas[0].previewUrl === 'https://p.scdn.co/mp3-preview/aaa', 'lê prévia p.scdn.co da trackList');
   ok(urlsLidas.every(url => /^https:\/\/open\.spotify\.com\//.test(url)), 'metadados só consultam open.spotify.com');
 
   // ── Adaptadores legados continuam seguros ─────────────────────
@@ -69,7 +93,7 @@ function mockSock(sent) {
   // ── O comando nunca envia áudio ───────────────────────────────
   const comandos = {};
   require('../src/bot/cases/downloads2')((nomes, fn) => nomes.forEach(nome => { comandos[nome] = fn; }));
-  ok(['spotify', 'spotify1', 'sp', 'spotify2', 'spotify3'].every(nome => comandos[nome]), 'todos os aliases Spotify estão registados');
+  ok(['spotify', 'spotify1', 'sp', 'spotify2', 'spotify3', 'spotipreview'].every(nome => comandos[nome]), 'todos os aliases Spotify estão registados');
 
   const ctx = { remoteJid: 'grupo@g.us' };
   const msg = { key: { id: 'm1', remoteJid: ctx.remoteJid } };

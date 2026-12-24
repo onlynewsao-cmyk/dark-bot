@@ -44,9 +44,93 @@ const INVIDIOUS_INSTANCES = [
   'https://invidious.nerdvpn.de',
 ];
 const BROWSER_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
-const PIPED_PROXY_HOST = 'proxy.piped.private.coffee';
+// v13.30: ALLOW_SOUNDCLOUD_FALLBACK fica OFF por omissão para nunca
+// substituir silenciosamente um vídeo do YouTube por outro áudio/remix.
+const ALLOW_SOUNDCLOUD_FALLBACK = String(process.env.ALLOW_SOUNDCLOUD_FALLBACK || 'false').toLowerCase() === 'true';
 const PIPED_MAX_BYTES = 50 * 1024 * 1024;
 const videoCompat = require('./videoCompat');
+
+// ─── Pontuação de relevância para matching directo do YouTube ──
+const PENALTY_TERMS = [
+  'remix', 'cover', 'karaoke', 'instrumental', 'acoustic', 'acustico',
+  'nightcore', 'sped up', 'slowed', 'reverb', '8d audio', '1 hour', '10 hours',
+  'loop', 'reaction', 'reagindo', 'tutorial', 'parody', 'parodia', 'live', 'ao vivo',
+];
+
+function _normText(s = '') {
+  return String(s || '')
+    .toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function _tokens(s = '') {
+  return _normText(s).split(' ').filter(t => t.length >= 2);
+}
+
+/**
+ * Pontua quão bem um resultado do YouTube corresponde à pesquisa do utilizador.
+ * Favorece título/artista exactos e uploads oficiais; penaliza covers, remix,
+ * slowed/reverb, karaoke, etc. — excepto se o utilizador os pediu na query.
+ */
+function scoreVideoMatch(query, video = {}) {
+  const qNorm = _normText(query);
+  const qTokens = _tokens(query);
+  const titleNorm = _normText(video.title || '');
+  const authorNorm = _normText(video.author?.name || video.author || '');
+  const combined = `${titleNorm} ${authorNorm}`.trim();
+  const secs = Number(video.seconds || 0);
+
+  if (!qNorm || !titleNorm) return 0;
+  let score = 0;
+
+  if (titleNorm.includes(qNorm)) score += 60;
+  if (combined.includes(qNorm)) score += 25;
+
+  if (qTokens.length) {
+    const tSet = new Set(_tokens(combined));
+    let hits = 0;
+    for (const tk of qTokens) if (tSet.has(tk)) hits++;
+    score += Math.round((hits / qTokens.length) * 50);
+    if (hits === qTokens.length) score += 20;
+  }
+
+  // Sinais de upload oficial
+  if (/ - topic$/.test(authorNorm) || /\bvevo\b/.test(authorNorm)) score += 22;
+  if (/\bofficial audio\b|\baudio oficial\b/.test(titleNorm)) score += 18;
+  else if (/\bofficial video\b|\bofficial music video\b|\bclipe oficial\b|\bvideo oficial\b/.test(titleNorm)) score += 14;
+  else if (/\bofficial lyric\b|\bletra oficial\b/.test(titleNorm)) score += 10;
+
+  // Penaliza variantes não pedidas (ex: cover/remix/slowed/karaoke/live)
+  for (const term of PENALTY_TERMS) {
+    if (titleNorm.includes(term) && !qNorm.includes(term)) score -= 24;
+  }
+
+  // Duração típica de música vs shorts/loops gigantes
+  if (secs > 0 && secs < 35) score -= 25;
+  else if (secs >= 90 && secs <= 480) score += 10;
+  else if (secs > 900 && !/\b(mix|set|album|completo|playlist|podcast|hora|hour)\b/.test(qNorm)) score -= 22;
+
+  return score;
+}
+
+function rankVideos(query, videos = []) {
+  const valid = (videos || []).filter(v => v && (v.videoId || v.url) && Number(v.seconds || 0) <= MAX_SEC);
+  if (!valid.length) return [];
+  return [...valid]
+    .map((v, idx) => ({ v, idx, score: scoreVideoMatch(query, v) }))
+    .sort((a, b) => (b.score - a.score) || (a.idx - b.idx))
+    .map(x => x.v);
+}
+
+function extractYoutubeId(input = '') {
+  const s = String(input || '').trim();
+  if (/^[\w-]{11}$/.test(s)) return s;
+  const m = s.match(/(?:[?&]v=|youtu\.be\/|\/shorts\/|\/embed\/|\/live\/)([\w-]{11})/);
+  return m?.[1] || '';
+}
 
 // ═══ VERIFICAÇÃO DE DEPENDÊNCIAS (v12.7) ═══
 // Log de saúde no arranque para diagnóstico rápido
@@ -226,11 +310,24 @@ async function fetchJson(url, timeoutMs = 30000) {
   } finally { clearTimeout(t); }
 }
 
-// ─── Piped (sem chave; API e proxy verificados em transferência real) ───
-function pipedProxyUrl(value) {
+// ─── Piped (sem chave; validação dinâmica por instância sem SSRF) ───
+function baseDomainOf(host = '') {
+  const parts = String(host || '').toLowerCase().split('.').filter(Boolean);
+  return parts.length >= 2 ? parts.slice(-2).join('.') : parts.join('.');
+}
+
+function pipedProxyUrl(value, instanceBase = PIPED_INSTANCES[0]) {
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && url.hostname === PIPED_PROXY_HOST ? url : null;
+    if (url.protocol !== 'https:') return null;
+    const h = url.hostname.toLowerCase();
+    // Permite o proxy da própria instância (ex: api.piped.private.coffee → proxy.piped.private.coffee
+    // ou pipedapi.kavin.rocks → pipedproxy.kavin.rocks) sem aceitar origens arbitrárias.
+    const instHost = new URL(instanceBase).hostname.toLowerCase();
+    const sameBase = baseDomainOf(h) === baseDomainOf(instHost);
+    const isKnownProxy = /^pipedproxy[-.]|^proxy\.piped\./i.test(h);
+    const isGoogleVideo = h.endsWith('.googlevideo.com');
+    return (sameBase || isKnownProxy || isGoogleVideo) ? url : null;
   } catch { return null; }
 }
 
@@ -239,22 +336,23 @@ function streamHeight(stream) {
   return Number(match?.[1] || 0);
 }
 
-function isPipedMp4Stream(stream) {
+function isPipedMp4Stream(stream, instanceBase) {
   return !!(stream?.url && !stream?.videoOnly &&
     (/video\/mp4/i.test(stream.mimeType || '') || /MPEG_4|MP4/i.test(stream.format || '')) &&
-    pipedProxyUrl(stream.url));
+    pipedProxyUrl(stream.url, instanceBase));
 }
 
-function selectPipedStream(data, audioOnly, maxHeight = 720) {
+function selectPipedStream(data, audioOnly, maxHeight = 720, instanceBase = PIPED_INSTANCES[0]) {
   const audio = (data?.audioStreams || [])
-    .filter(stream => stream?.url && /audio\//i.test(stream.mimeType || '') && pipedProxyUrl(stream.url))
-    .sort((a, b) => Number(b.bitrate || 0) - Number(a.bitrate || 0));
+    .filter(stream => stream?.url && /audio\//i.test(stream.mimeType || '') && pipedProxyUrl(stream.url, instanceBase))
+    .sort((a, b) => (String(b.mimeType || '').includes('mp4') ? 1 : 0) - (String(a.mimeType || '').includes('mp4') ? 1 : 0)
+      || (Number(b.bitrate || 0) - Number(a.bitrate || 0)));
   if (audioOnly && audio.length) return audio[0];
 
   // Alguns vídeos expõem somente MP4 combinado (áudio + vídeo). Para áudio,
   // escolhemos a menor qualidade disponível e extraímos MP3 localmente.
   const muxed = (data?.videoStreams || [])
-    .filter(isPipedMp4Stream)
+    .filter(stream => isPipedMp4Stream(stream, instanceBase))
     .filter(stream => streamHeight(stream) > 0)
     .sort((a, b) => streamHeight(a) - streamHeight(b));
   if (!muxed.length) return null;
@@ -266,8 +364,8 @@ function selectPipedStream(data, audioOnly, maxHeight = 720) {
   return candidates[candidates.length - 1];
 }
 
-async function fetchPipedBuffer(streamUrl, maxBytes = PIPED_MAX_BYTES, timeoutMs = 35000) {
-  const url = pipedProxyUrl(streamUrl);
+async function fetchPipedBuffer(streamUrl, maxBytes = PIPED_MAX_BYTES, timeoutMs = 35000, instanceBase = PIPED_INSTANCES[0]) {
+  const url = pipedProxyUrl(streamUrl, instanceBase);
   if (!url) throw new Error('Piped devolveu origem de mídia não autorizada');
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
@@ -304,10 +402,10 @@ async function pipedDownload(videoId, audioOnly = true, maxHeight = 720) {
   for (const base of PIPED_INSTANCES) {
     try {
       const data = await fetchJson(`${base}/streams/${encodeURIComponent(videoId)}`, 6000);
-      const stream = selectPipedStream(data, audioOnly, maxHeight);
+      const stream = selectPipedStream(data, audioOnly, maxHeight, base);
       if (!stream) { errors.push(`${base.replace('https://', '')}: sem stream`); continue; }
       if (Number(stream.contentLength || 0) > PIPED_MAX_BYTES) { errors.push(`${base.replace('https://', '')}: >50MB`); continue; }
-      const buffer = await fetchPipedBuffer(stream.url);
+      const buffer = await fetchPipedBuffer(stream.url, PIPED_MAX_BYTES, 35000, base);
       return { buffer, title: data?.title || '', duration: Number(data?.duration || 0), quality: stream.quality || '' };
     } catch (e) { errors.push(`${base.replace('https://', '')}: ${String(e.message || e).slice(0, 40)}`); }
   }
@@ -355,8 +453,8 @@ async function invidiousDownload(videoId, audioOnly = true, maxHeight = 720) {
 // ─── Busca de vídeo ──────────────────────────────────────────
 async function searchVideo(query) {
   if (isUrl(query)) {
-    const m = String(query).match(/[?&v=]([a-zA-Z0-9_-]{11})|youtu\.be\/([a-zA-Z0-9_-]{11})/);
-    const vid = m?.[1] || m?.[2] || '';
+    const vid = extractYoutubeId(query);
+    const canonicalUrl = vid ? `https://www.youtube.com/watch?v=${vid}` : String(query);
     // O clique de um botão traz uma URL, não os metadados. Sem esta leitura
     // o vídeo podia sair com o URL como título e “⏱️ ?”, mesmo sendo válido.
     if (vid) {
@@ -364,7 +462,7 @@ async function searchVideo(query) {
         const detail = await yts({ videoId: vid });
         const v = detail?.videoDetails || detail;
         if (v?.title) return {
-          url: query, videoId: vid, title: v.title,
+          url: canonicalUrl, videoId: vid, title: v.title,
           author: v.author?.name || v.author || v.channel?.name || '',
           duration: v.timestamp || v.duration?.timestamp || '',
           seconds: Number(v.seconds || v.lengthSeconds || 0),
@@ -373,21 +471,26 @@ async function searchVideo(query) {
       } catch {}
     }
     return {
-      url: query, videoId: vid,
+      url: canonicalUrl, videoId: vid,
       title: query, author: '', duration: '', seconds: 0,
       thumb: vid ? `https://i.ytimg.com/vi/${vid}/hqdefault.jpg` : '',
     };
   }
 
-  // 1. yt-search (rápido, sem key)
+  // 1. yt-search com ranking de relevância (evita covers/remix/shorts errados)
   try {
     const res = await yts(query);
-    const v = res.videos?.find(v => v.seconds > 10 && v.seconds <= MAX_SEC) || res.videos?.[0];
+    const ranked = rankVideos(query, res.videos || []);
+    const v = ranked[0];
     if (v) return {
-      url: v.url, videoId: v.videoId, title: v.title,
-      author: v.author?.name || '', duration: v.duration?.timestamp || '',
+      url: v.url || `https://www.youtube.com/watch?v=${v.videoId}`,
+      videoId: v.videoId || extractYoutubeId(v.url),
+      title: v.title,
+      author: v.author?.name || '',
+      duration: v.duration?.timestamp || '',
       seconds: v.seconds || 0,
       thumb: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+      matchScore: scoreVideoMatch(query, v),
     };
   } catch {}
 
@@ -447,13 +550,19 @@ async function ytdlpDownload(videoUrl, audioOnly = true, quality = '128k', maxHe
   args.push(videoUrl);
 
   try {
-    // Mantém primeiro o cliente normal, que pode oferecer mais qualidades.
-    // Se ele for recusado pelo IP de datacenter, o perfil Android é tentado
-    // automaticamente. Este perfil devolveu um MP4 público real no teste de
-    // produção, sem cookies, proxy, chave ou variável adicional.
+    // Mantém primeiro o cliente normal (maior qualidade) e, se o YouTube
+    // recusar em IP de datacenter, tenta clientes móveis/TV que aceitam
+    // o mesmo vídeo directo sem substituir a faixa por outra fonte.
+    const poToken = String(process.env.YTDLP_PO_TOKEN || '').trim();
+    const withPo = (client) => poToken
+      ? `youtube:player_client=${client};po_token=${client}+${poToken}`
+      : `youtube:player_client=${client}`;
     const profiles = [
       { name: 'web', args },
-      { name: 'android', args: [...args, '--extractor-args', 'youtube:player_client=android'] },
+      { name: 'android_vr', args: [...args, '--extractor-args', withPo('android_vr')] },
+      { name: 'android', args: [...args, '--extractor-args', withPo('android')] },
+      { name: 'ios', args: [...args, '--extractor-args', withPo('ios')] },
+      { name: 'tv_embedded', args: [...args, '--extractor-args', withPo('tv_embedded')] },
     ];
     let lastError;
     for (const profile of profiles) {
@@ -463,7 +572,12 @@ async function ytdlpDownload(videoUrl, audioOnly = true, quality = '128k', maxHe
         break;
       } catch (error) {
         lastError = error;
-        console.warn(`[ytdl] yt-dlp (${profile.name}) falhou; a tentar o próximo perfil`);
+        const shortErr = String(error.stderr || error.message || '')
+          .split('\n')
+          .map(l => l.trim())
+          .filter(l => /ERROR|Sign in|bot|403|429|format|ffprobe|ffmpeg|unavailable|timeout/i.test(l))
+          .pop() || String(error.message || '').slice(0, 120);
+        console.warn(`[ytdl] yt-dlp (${profile.name}) falhou: ${shortErr.replace(/^ERROR:\s*/i, '').slice(0, 140)}`);
       }
     }
     if (lastError) {
@@ -693,38 +807,71 @@ async function extractAudioFromBuffer(inputBuf, bitrate = '128k') {
 // ═══════════════════════════════════════════════════════════════
 
 /** Busca + baixa áudio MP3 — 5 fallbacks */
-// v13.29: SOUNDCLOUD — "outra forma de baixar": catálogo enorme, SEM bot-check
-// do YouTube. Os uploads oficiais podem vir DRM, mas o yt-dlp salta-os e baixa
-// a seguinte (scsearch4 → até4 candidatas).
-async function soundcloudSearchDownload(query, quality = '128k') {
+// v13.30: SoundCloud só entra se ALLOW_SOUNDCLOUD_FALLBACK=true, com validação
+// estrita de título + duração (±8 s) para nunca trocar silenciosamente a música.
+async function soundcloudSearchDownload(query, quality = '128k', expectedSeconds = 0) {
+  const bin = ytdlpBin();
+  if (!bin) throw new Error('yt-dlp não instalado');
+
+  const metaOut = await execFileAsync(bin, [
+    '--no-warnings', '--flat-playlist', '-J', `scsearch6:${query}`,
+  ], { timeout: 25000, maxBuffer: 6 * 1024 * 1024 });
+  const parsed = JSON.parse(metaOut.stdout || '{}');
+  const entries = Array.isArray(parsed?.entries) ? parsed.entries : [];
+  if (!entries.length) throw new Error('SoundCloud sem resultados');
+
+  const qTokens = _tokens(query);
+  const scored = entries
+    .map(e => {
+      const eTitle = String(e?.title || '');
+      const eTokens = new Set(_tokens(`${eTitle} ${e?.uploader || ''}`));
+      const overlap = qTokens.length ? qTokens.filter(t => eTokens.has(t)).length / qTokens.length : 0;
+      const dur = Number(e?.duration || 0);
+      const durOk = !expectedSeconds || !dur || Math.abs(dur - expectedSeconds) <= 8;
+      return { e, overlap, dur, durOk, url: e?.webpage_url || e?.url || '' };
+    })
+    .filter(x => x.url && x.overlap >= 0.5 && x.durOk)
+    .sort((a, b) => b.overlap - a.overlap);
+
+  if (!scored.length) throw new Error('SoundCloud não encontrou correspondência fiel (título/duração)');
+
   const outDir = path.join(os.tmpdir(), 'scdl');
   fs.mkdirSync(outDir, { recursive: true });
-  const id = 'sc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
-  const out = path.join(outDir, `${id}.%(ext)s`);
-  // Algumas entradas podem falhar (DRM) sem abortar as outras — ignoramos o
-  // exit code e validamos pelos ficheiros produzidos.
-  await execFileAsync('yt-dlp', [
-    '--no-warnings', '-f', 'bestaudio/best', '--playlist-end', '4',
-    '-o', out, `scsearch4:${query}`,
-  ], { timeout: 75000, killSignal: 'SIGKILL' }).catch(() => {});
-  const file = fs.readdirSync(outDir).find(f => f.startsWith(id + '.') && !f.endsWith('.json') && !f.endsWith('.part'));
-  if (!file) throw new Error('sem resultado utilizável');
-  const raw = fs.readFileSync(path.join(outDir, file));
-  fs.promises.unlink(path.join(outDir, file)).catch(() => {});
-  if (raw.length < 10000) throw new Error('áudio curto');
-  const mp3buf = await extractAudioFromBuffer(raw, quality);
-  return { buffer: mp3buf, title: '', duration: 0, quality, source: 'SoundCloud' };
+  for (const cand of scored.slice(0, 3)) {
+    const id = 'sc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const out = path.join(outDir, `${id}.%(ext)s`);
+    await execFileAsync(bin, [
+      '--no-warnings', '-f', 'bestaudio/best', '-o', out, cand.url,
+    ], { timeout: 60000, killSignal: 'SIGKILL' }).catch(() => {});
+    const file = fs.readdirSync(outDir).find(f => f.startsWith(id + '.') && !f.endsWith('.json') && !f.endsWith('.part'));
+    if (!file) continue;
+    const raw = fs.readFileSync(path.join(outDir, file));
+    fs.promises.unlink(path.join(outDir, file)).catch(() => {});
+    if (raw.length < 10000) continue;
+    const mp3buf = await extractAudioFromBuffer(raw, quality);
+    return {
+      buffer: mp3buf,
+      title: cand.e.title || '',
+      author: cand.e.uploader || '',
+      matchedUrl: cand.url,
+      duration: cand.dur || 0,
+      quality,
+      source: 'SoundCloud (alternativa)',
+      isDirectYoutube: false,
+    };
+  }
+  throw new Error('candidatas SoundCloud com DRM ou indisponíveis');
 }
 
-// v13.29: o bot-check do YouTube é INTERMITTENTE — se toda a cadeia falhou,
-// esperamos8 s e corremos uma segunda ronda completa antes de desistir.
+// v13.30: retry só uma vez se houver falha transitória — prioridade máxima ao
+// vídeo exacto do YouTube (nunca devolve outra faixa disfarçada).
 async function getAudio(query, quality = '128k') {
   let lastErr;
   for (let attempt = 1; attempt <= 2; attempt++) {
     try { return await getAudioAttempt(query, quality); }
     catch (e) {
       lastErr = e;
-      if (attempt === 1) await new Promise(r => setTimeout(r, 8000));
+      if (attempt === 1) await new Promise(r => setTimeout(r, 4000));
     }
   }
   throw lastErr;
@@ -737,80 +884,86 @@ async function getAudioAttempt(query, quality = '128k') {
   }
 
   const errors = [];
-
-  // 1. Piped (rotação de instâncias): saída proxy sem passar pelo bot-check.
-  if (meta.videoId) {
-    try {
-      const r = await pipedDownload(meta.videoId, true);
-      const mp3buf = await extractAudioFromBuffer(r.buffer, quality);
-      return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'Piped' };
-    } catch (e) { errors.push('Piped: ' + e.message?.slice(0, 80)); }
-  }
-
-  // 1b. Invidious (rotação): API aberta com URLs de áudio directos.
-  if (meta.videoId) {
-    try {
-      const r = await invidiousDownload(meta.videoId, true);
-      const mp3buf = await extractAudioFromBuffer(r.buffer, quality);
-      return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'Invidious' };
-    } catch (e) { errors.push('Invidious: ' + e.message?.slice(0, 80)); }
-  }
-
-  // 2. yt-dlp
   let bloqueadoNoYoutube = false;
+
+  // 1. yt-dlp directo do YouTube (melhor fidelidade ao vídeo pedido)
   try {
     const buf = await ytdlpDownload(meta.url, true, quality, '720');
-    return { ...meta, buffer: buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'yt-dlp' };
+    return { ...meta, buffer: buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'YouTube direto (yt-dlp)', matchedUrl: meta.url, isDirectYoutube: true };
   } catch (e) {
     bloqueadoNoYoutube = youtubeBlocked(e);
-    errors.push('yt-dlp: ' + e.message?.slice(0, 60));
+    errors.push('yt-dlp: ' + e.message?.slice(0, 70));
   }
 
-  // Quando o YouTube bloqueou o IP, ytdl-core e youtubei recebem a mesma
-  // barreira. Não gastar dezenas de segundos em duas tentativas redundantes.
+  // 2. @distube/ytdl-core & 3. youtubei.js (directos do YouTube quando o IP não está bloqueado)
   if (!bloqueadoNoYoutube) {
-    // 3. @distube/ytdl-core
     try {
       const { buf } = await distubeDlAudio(meta.url);
       const mp3buf = await extractAudioFromBuffer(buf, quality);
-      return { ...meta, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'ytdl-core' };
+      return { ...meta, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'YouTube direto (ytdl-core)', matchedUrl: meta.url, isDirectYoutube: true };
     } catch (e) { errors.push('ytdl-core: ' + e.message?.slice(0, 60)); }
 
-    // 4. youtubei.js
     if (meta.videoId) {
       try {
         const m4abuf = await youtubeijsStream(meta.videoId, true);
         const mp3buf = await extractAudioFromBuffer(m4abuf, quality);
-        return { ...meta, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'youtubei.js' };
+        return { ...meta, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'YouTube direto (youtubei.js)', matchedUrl: meta.url, isDirectYoutube: true };
       } catch (e) { errors.push('youtubei: ' + e.message?.slice(0, 60)); }
     }
   } else {
     errors.push('YouTube bloqueou IP; saltados ytdl-core/youtubei redundantes');
   }
 
-  // 4b. SoundCloud (v13.29): se chegámos aqui, o YouTube não deu — o
-  // SoundCloud não tem bot-check e entrega o mesmo som de outra fonte.
-  if (meta.videoId || meta.title) {
+  // 4. Piped (mesmo videoId exacto do YouTube, proxy dinâmico validado)
+  if (meta.videoId) {
     try {
-      const r = await soundcloudSearchDownload(meta.title || String(query), quality);
-      return { ...meta, buffer: r.buffer, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'SoundCloud' };
+      const r = await pipedDownload(meta.videoId, true);
+      const mp3buf = await extractAudioFromBuffer(r.buffer, quality);
+      return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'YouTube via Piped', matchedUrl: meta.url, isDirectYoutube: true };
+    } catch (e) { errors.push('Piped: ' + e.message?.slice(0, 80)); }
+  }
+
+  // 5. Invidious (mesmo videoId exacto do YouTube)
+  if (meta.videoId) {
+    try {
+      const r = await invidiousDownload(meta.videoId, true);
+      const mp3buf = await extractAudioFromBuffer(r.buffer, quality);
+      return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'YouTube via Invidious', matchedUrl: meta.url, isDirectYoutube: true };
+    } catch (e) { errors.push('Invidious: ' + e.message?.slice(0, 80)); }
+  }
+
+  // 6. Loader.to (mesmo URL exacto do YouTube; requer API key)
+  try {
+    const r = await loaderDownload(meta.url, 'mp3');
+    const mp3buf = await extractAudioFromBuffer(r.buffer, quality);
+    return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'YouTube via loader.to', matchedUrl: meta.url, isDirectYoutube: true };
+  } catch (e) { errors.push('loader.to: ' + e.message?.slice(0, 60)); }
+
+  // 7. SoundCloud — APENAS se ALLOW_SOUNDCLOUD_FALLBACK=true, com match estrito
+  // de título/duração e marcado honestamente como alternativa (nunca disfarçado!).
+  if (ALLOW_SOUNDCLOUD_FALLBACK && (meta.videoId || meta.title)) {
+    try {
+      const r = await soundcloudSearchDownload(meta.title || String(query), quality, meta.seconds || 0);
+      return {
+        ...meta,
+        title: r.title || meta.title,
+        author: r.author || meta.author,
+        buffer: r.buffer,
+        mimetype: 'audio/mpeg',
+        ext: 'mp3',
+        quality,
+        source: r.source,
+        matchedUrl: r.matchedUrl,
+        isDirectYoutube: false,
+      };
     } catch (e) { errors.push('SoundCloud: ' + e.message?.slice(0, 60)); }
   }
 
-  // 5. Loader.to (legado)
-  try {
-    const r = await loaderDownload(meta.url, 'mp3');
-    // Loader.to pode ignorar o bitrate pedido; normalizamos sempre com
-    // FFmpeg para que 96k/192k/320k sejam reais também no fallback.
-    const mp3buf = await extractAudioFromBuffer(r.buffer, quality);
-    return { ...meta, title: r.title || meta.title, buffer: mp3buf, mimetype: 'audio/mpeg', ext: 'mp3', quality, source: 'loader.to' };
-  } catch (e) { errors.push('loader.to: ' + e.message?.slice(0, 60)); }
-
   console.error('[ytdl.getAudio] ' + errors.length + ' métodos falharam:', errors.join(' | '));
   const dica = bloqueadoNoYoutube
-    ? '\n\n⚙️ O YouTube bloqueou o IP local e o Piped não respondeu com mídia agora. Tenta novamente mais tarde.'
+    ? '\n\n⚙️ O YouTube bloqueou o IP do servidor. Para download directo garantido, configura YT_COOKIES_BASE64 ou YTDLP_PROXY (ou ALLOW_SOUNDCLOUD_FALLBACK=true para aceitar alternativa verificada).'
     : '';
-  throw new Error('❌ Download indisponível. Tenta de novo.' + dica + '\n\n🎵 Link: ' + meta.url);
+  throw new Error('❌ Download directo do YouTube indisponível.' + dica + '\n\n🎵 Link: ' + meta.url);
 }
 
 /** Busca + baixa vídeo MP4 — 5 fallbacks */
@@ -862,24 +1015,27 @@ async function getVideo(query, maxHeight = '720') {
 /** Só busca, sem download */
 async function search(query) { return searchVideo(query); }
 
-// v7.77: busca DEVOLVENDO A LISTA (p/ o !video mostrar e o user escolher)
+// v7.77: busca DEVOLVENDO A LISTA ordenada por relevância (p/ o !video)
 async function searchVideoList(query, limit = 8) {
   if (isUrl(query)) return [await searchVideo(query)];
-  const yts = require('yt-search');
   const res = await yts(query);
-  const vids = (res.videos || []).filter(v => v.seconds > 10 && v.seconds <= MAX_SEC);
-  const pool = vids.length ? vids : (res.videos || []);
-  return pool.slice(0, limit).map(v => ({
-    url: v.url, videoId: v.videoId, title: v.title,
+  const ranked = rankVideos(query, res.videos || []);
+  return ranked.slice(0, limit).map(v => ({
+    url: v.url || `https://www.youtube.com/watch?v=${v.videoId}`,
+    videoId: v.videoId || extractYoutubeId(v.url),
+    title: v.title,
     author: v.author?.name || '', duration: v.duration?.timestamp || '',
     seconds: v.seconds || 0,
     thumb: v.thumbnail || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+    matchScore: scoreVideoMatch(query, v),
   }));
 }
 
 module.exports = {
   getAudio, getVideo, search, searchVideo, searchVideoList,
   extractAudioFromBuffer, normalizeVideoHeight, actualVideoQuality,
+  // v13.30: helpers puros de matching directo do YouTube
+  extractYoutubeId, scoreVideoMatch, rankVideos, pipedProxyUrl, selectPipedStream,
   // v13.27: exportado para teste/diagnóstico do motor ytdl-core directamente
   distubeDlAudio,
   // v13.29: listas para o probe de /api/debug/downloads?probe=1

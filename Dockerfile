@@ -4,9 +4,9 @@
 # ═══════════════════════════════════════════════════════════════
 FROM node:22-slim
 
-# python3 + pip para o yt-dlp (usado por !play/!ytd/!som)
+# python3 + pip para o yt-dlp (usado por !play/!ytd/!som) + ffmpeg/ffprobe
 RUN apt-get update \
- && apt-get install -y --no-install-recommends python3 python3-pip ca-certificates \
+ && apt-get install -y --no-install-recommends python3 python3-pip ffmpeg ca-certificates \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

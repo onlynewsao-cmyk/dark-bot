@@ -52,14 +52,22 @@ let _ytSearchLib = null;
 async function localYtSearch(query) {
   if (!_ytSearchLib) _ytSearchLib = require('yt-search');
   const r = await _ytSearchLib(query);
-  const videos = (r.videos || []).slice(0, 10).filter((v) => v.type === 'video' || !v.type);
-  return videos.map((v) => ({
+  const rawVideos = (r.videos || []).filter((v) => v.type === 'video' || !v.type);
+  // Ordena por relevância musical (evita covers/remix/shorts/erros no !play)
+  let videos = rawVideos;
+  try {
+    const { rankVideos } = require('./ytdl');
+    videos = rankVideos(query, rawVideos);
+  } catch {}
+  return videos.slice(0, 10).map((v) => ({
     title: v.title,
     youtube_url: v.url || `https://www.youtube.com/watch?v=${v.videoId}`,
+    videoId: v.videoId || '',
     thumbnail: v.thumbnail || v.image || `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
     author: v.author?.name || v.author || '',
     views: v.views || 0,
     duration: v.timestamp || v.duration?.toString() || '',
+    seconds: Number(v.seconds || 0),
     source: 'yt-search-local',
   }));
 }
@@ -118,6 +126,8 @@ async function ytAudio(urlOrQuery, quality = '128k') {
       thumbnail: r.thumb || '',
       mimetype: r.mimetype || 'audio/mpeg',
       source: r.source || 'ytdl',
+      matchedUrl: r.matchedUrl || '',
+      isDirectYoutube: r.isDirectYoutube !== false,
     };
   } catch (e) {
     console.warn('[ytAudio] ytdl falhou:', e.message);
