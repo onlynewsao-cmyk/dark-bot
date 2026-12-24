@@ -154,9 +154,33 @@ async function main() {
   const dig = ai.htmlToPlainDigest('<html><head><title>Luanda &amp; Angola</title><meta name="description" content="Capital de Angola"><script>alert(1)</script></head><body><nav>menu</nav><p>Cidade costeira no Atlântico.</p></body></html>', 'https://example.com');
   ok('htmlToPlainDigest remove script/nav e extrai título/descrição', dig.includes('Luanda & Angola') && dig.includes('Capital de Angola') && dig.includes('Cidade costeira') && !dig.includes('alert(1)') && !dig.includes('menu'));
 
-  console.log('\n=== 7. Split TTS & Edge Cases ===');
+  console.log('\n=== 7. Split TTS, AURA Voice (ElevenLabs Starter+) & Edge Cases ===');
+  const auraVoz = require('../src/aura/auraVoz');
   const ttsParts = ai.splitForTts('Frase um. '.repeat(60), 190);
   ok('splitForTts parte texto longo em blocos <=190c', ttsParts.length > 1 && ttsParts.every(p => p.length <= 190));
+
+  const mockVoices = [
+    { voice_id: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah', category: 'premade', labels: { gender: 'female' } },
+    { voice_id: 'abc123cloned', name: 'Aura', category: 'cloned', labels: { gender: 'female' } },
+  ];
+  ok('selectBestElevenVoice prefere env explícita', ai.selectBestElevenVoice(mockVoices, 'customId999').voice_id === 'customId999');
+  ok('selectBestElevenVoice prefere clonada "Aura" sobre Sarah', ai.selectBestElevenVoice(mockVoices, '').voice_id === 'abc123cloned');
+  const chainNormal = ai.getElevenTtsModelChain({});
+  const chainFast = ai.getElevenTtsModelChain({ fast: true });
+  ok('getElevenTtsModelChain usa eleven_v4 por omissão', chainNormal[0] === 'eleven_v4' && chainNormal.includes('eleven_v3') && chainNormal.includes('eleven_multilingual_v2'));
+  ok('getElevenTtsModelChain usa eleven_v4_turbo no modo económico', chainFast[0] === 'eleven_v4_turbo' && chainFast.includes('eleven_flash_v2_5'));
+
+  const falaLimpa = auraVoz.limparParaTts('Vê este link https://exemplo.com/a ```js\nconsole.log(1)\n``` pq vc tb é adm 😊');
+  ok('auraVoz.limparParaTts remove URL/código/emoji e expande abreviações PT', !falaLimpa.includes('https') && !falaLimpa.includes('console.log') && falaLimpa.includes('porque') && falaLimpa.includes('você') && falaLimpa.includes('também') && falaLimpa.includes('admin'));
+  ok('detectarEmocaoVoz animada', auraVoz.detectarEmocaoVoz('Uau kkk que piada incrível!!').mood === 'animada');
+  ok('detectarEmocaoVoz tecnica', auraVoz.detectarEmocaoVoz('Erro de timeout no servidor mongo').mood === 'tecnica');
+  ok('detectarEmocaoVoz curiosa', auraVoz.detectarEmocaoVoz('Como estás hoje?').mood === 'curiosa');
+
+  const registeredVoiceCmds = [];
+  require('../src/bot/cases/auraVoice')((aliases) => {
+    for (const a of (Array.isArray(aliases) ? aliases : [aliases])) registeredVoiceCmds.push(a);
+  });
+  ok('comandos auraVoice registados (auravoz, falar, sfx)', ['auravoz', 'elevenstatus', 'falar', 'sfx'].every(c => registeredVoiceCmds.includes(c)));
 
   console.log('\n=== 8. TESTES AO VIVO (APIs Públicas sem chave) ===');
   try {

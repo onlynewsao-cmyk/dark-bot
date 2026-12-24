@@ -50,8 +50,34 @@ function eMetaVoz(texto) {
   return semMeta.length < 12;
 }
 
+const ABREV_PT = [
+  [/\bpq\b/gi, 'porque'],
+  [/\bvc\b/gi, 'você'],
+  [/\bvcs\b/gi, 'vocês'],
+  [/\btbm?\b/gi, 'também'],
+  [/\bobg\b/gi, 'obrigado'],
+  [/\btd\b/gi, 'tudo'],
+  [/\bmsg\b/gi, 'mensagem'],
+  [/\badms?\b/gi, 'admin'],
+  [/\bpfv?\b/gi, 'por favor'],
+  [/\bblz\b/gi, 'beleza'],
+  [/\bkd\b/gi, 'cadê'],
+  [/\bmto?\b/gi, 'muito'],
+  [/\bcmg\b/gi, 'comigo'],
+  [/\bctg\b/gi, 'contigo'],
+  [/\bqnd\b/gi, 'quando'],
+  [/\bq\b/gi, 'que'],
+  [/\bn\b/gi, 'não'],
+  [/\bpra\b/gi, 'para'],
+  [/\bpro\b/gi, 'para o'],
+  [/\bpros\b/gi, 'para os'],
+  [/\bpras\b/gi, 'para as'],
+];
+
 function limparParaTts(texto) {
-  return String(texto || '')
+  let out = String(texto || '')
+    .replace(/```[\s\S]*?```/g, ' código omitido. ')
+    .replace(/https?:\/\/\S+/gi, ' link ')
     .replace(/_([^_]{1,120})_/g, ' ')
     .replace(/\(ÁUDIO\)|\(AUDIO\)/gi, ' ')
     .replace(/\[STICKER:[^\]]+\]/gi, ' ')
@@ -61,9 +87,32 @@ function limparParaTts(texto) {
     .replace(/claro[, ]+(dark[, ]+)?faz(er)? uma grava[cç][aã]o[^.!?]*/gi, ' ')
     .replace(/aqui est[aá][,.]?\s*(ou[cç]a|ouve)?/gi, ' ')
     .replace(/\p{Extended_Pictographic}[\uFE0F\u200D]*/gu, ' ')
-    .replace(/[*_~`]/g, '')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
+    .replace(/[*_~`#]/g, '')
+    .replace(/[|•▪▸►]+/g, ', ');
+  for (const [re, rep] of ABREV_PT) out = out.replace(re, rep);
+  return out.replace(/\s{2,}/g, ' ').replace(/\s+([,.!?])/g, '$1').trim();
+}
+
+/**
+ * Ajusta dinamicamente stability e style da ElevenLabs conforme o tom da frase
+ * (mais emoção em humor/alegria, mais firmeza em explicações técnicas/sérias).
+ */
+function detectarEmocaoVoz(texto) {
+  const s = norm(texto);
+  if (!s) return { mood: 'natural', stability: 0.42, similarity_boost: 0.85, style: 0.58, use_speaker_boost: true };
+  if (/\b(haha|kkk|rsrs|engracado|piada|zoeira|brincadeira|uau|incrivel|parabens|fest|yay|boa)\b/.test(s) || /!{2,}/.test(texto)) {
+    return { mood: 'animada', stability: 0.30, similarity_boost: 0.85, style: 0.78, use_speaker_boost: true };
+  }
+  if (/\b(erro|bug|codigo|servidor|api|mongo|northflank|deploy|token|config|atencao|aviso|cuidado|alerta|passo|explicacao)\b/.test(s)) {
+    return { mood: 'tecnica', stability: 0.58, similarity_boost: 0.88, style: 0.32, use_speaker_boost: true };
+  }
+  if (/\b(triste|desculp|sinto muito|forca|calma|abraco|carinho|saudade|querid|amor)\b/.test(s)) {
+    return { mood: 'suave', stability: 0.36, similarity_boost: 0.88, style: 0.68, use_speaker_boost: true };
+  }
+  if (/\?$/.test(String(texto || '').trim())) {
+    return { mood: 'curiosa', stability: 0.38, similarity_boost: 0.85, style: 0.65, use_speaker_boost: true };
+  }
+  return { mood: 'natural', stability: 0.42, similarity_boost: 0.85, style: 0.58, use_speaker_boost: true };
 }
 
 function extrairCitado(msg, groupContext) {
@@ -114,4 +163,5 @@ module.exports = {
   fallbackFala,
   textoParaFalar,
   instrucaoVoz,
+  detectarEmocaoVoz,
 };

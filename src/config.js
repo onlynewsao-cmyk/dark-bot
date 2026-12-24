@@ -84,6 +84,11 @@ module.exports = {
     apifreellmKey:    env('APIFREELLM_KEY', ''),
     assemblyaiKey:    env('ASSEMBLYAI_API_KEY', ''),
     elevenlabsKey:    env('ELEVENLABS_API_KEY', ''),
+    // v9.22: voz clonada/criada da AURA e ajustes ElevenLabs Starter+
+    elevenlabsVoiceId:      env('ELEVENLABS_VOICE_ID', env('AURA_VOICE_ID', env('ELEVENLABS_AURA_VOICE_ID', ''))),
+    elevenlabsTtsModel:     env('ELEVENLABS_TTS_MODEL', 'eleven_v4'),
+    elevenlabsOutputFormat: env('ELEVENLABS_OUTPUT_FORMAT', 'mp3_44100_128'),
+    elevenlabsEconomy:      env('ELEVENLABS_VOICE_ECONOMY', 'false').toLowerCase() === 'true',
     tavilyKey:        env('TAVILY_API_KEY', ''),
     huggingfaceKey:   env('HUGGINGFACE_API_KEY', ''),
     // v9.20: DeepSeek (gratuito, nível GPT-4, 671B params MoE)

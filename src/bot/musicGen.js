@@ -107,8 +107,8 @@ const MOTORES = [
     id: 'elevenlabs',
     nome: 'ElevenLabs Music v2.5',
     tipo: 'pago',
-    custo: '~$0.15/min (stems, WAV, edição)',
-    licenca: 'Comercial (Creator/Pro p/ streaming)',
+    custo: '~$0.15/min (~900 créd/min no Starter)',
+    licenca: 'Comercial activa no Starter+ (30 min/mês sem crédito)',
     idiomas: 'Multilíngue',
     envVars: ['ELEVENLABS_API_KEY', 'AI_MUSIC_ENABLED=true'],
     ready: () => Boolean(

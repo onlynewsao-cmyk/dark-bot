@@ -961,12 +961,45 @@ async function chatDeepSeek(messages, system, options = {}) {
 // HTTP 402 "paid_plan_required". Foi isso que se confundiu com "sem
 // créditos": a conta tem 10 000 caracteres por usar.
 // 'EXAVITQu4vr4xnSDxMaL' (Sarah) pertence à conta e funciona no free.
-const ELEVEN_DEFAULT_VOICE = 'EXAVITQu4vr4xnSDxMaL'; // Sarah — feminina
-let _elevenVoiceCache = { id: null, ts: 0 };
+const ELEVEN_DEFAULT_VOICE = 'EXAVITQu4vr4xnSDxMaL'; // fallback premade (Sarah)
+let _elevenVoiceCache = { id: null, name: null, category: null, ts: 0 };
+let _elevenSubCache = { data: null, ts: 0 };
 
-/** Descobre uma voz utilizável nesta conta (cache 1h). */
+function getConfiguredElevenVoiceId() {
+  return String(
+    config.ai.elevenlabsVoiceId ||
+    process.env.ELEVENLABS_VOICE_ID ||
+    process.env.AURA_VOICE_ID ||
+    process.env.ELEVENLABS_AURA_VOICE_ID ||
+    ''
+  ).trim();
+}
+
+function selectBestElevenVoice(voices = [], configuredId = '') {
+  if (configuredId) {
+    const exact = voices.find(v => v?.voice_id === configuredId);
+    if (exact) return exact;
+    // Se a voz existir no plano mas não vier na lista paginada, respeita o ID explícito.
+    return { voice_id: configuredId, name: 'Aura (env)', category: 'configured' };
+  }
+  const userCats = new Set(['cloned', 'generated', 'professional']);
+  // Prioriza voz criada/clonada chamada "Aura"
+  return voices.find(v => userCats.has(String(v?.category || '').toLowerCase()) && /\baura\b/i.test(String(v?.name || '')))
+    || voices.find(v => /\baura\b/i.test(String(v?.name || '')))
+    || voices.find(v => userCats.has(String(v?.category || '').toLowerCase()))
+    || voices.find(v => v?.voice_id === ELEVEN_DEFAULT_VOICE)
+    || voices.find(v => (v?.labels?.gender || '').toLowerCase() === 'female')
+    || voices[0]
+    || { voice_id: ELEVEN_DEFAULT_VOICE, name: 'Sarah (fallback)', category: 'premade' };
+}
+
+/** Descobre a voz da AURA (env > clonada "Aura" > clonada > feminina, cache 1h). */
 async function getElevenVoice(options = {}) {
   if (options.signal?.aborted) throw new Error('aborted');
+  const configuredId = getConfiguredElevenVoiceId();
+  if (configuredId && !options.verify) {
+    return configuredId;
+  }
   if (_elevenVoiceCache.id && (Date.now() - _elevenVoiceCache.ts) < 3600e3) {
     return _elevenVoiceCache.id;
   }
@@ -983,34 +1016,97 @@ async function getElevenVoice(options = {}) {
       list = await r.json();
     } finally { clearTimeout(to); options.signal?.removeEventListener('abort', onAbort); }
 
-    const voices = list?.voices || [];
-    // Prefere a voz padrão; senão uma feminina; senão a primeira da conta
-    const pick = voices.find(v => v.voice_id === ELEVEN_DEFAULT_VOICE)
-      || voices.find(v => (v.labels?.gender || '').toLowerCase() === 'female')
-      || voices[0];
+    const pick = selectBestElevenVoice(list?.voices || [], configuredId);
     if (pick?.voice_id) {
-      _elevenVoiceCache = { id: pick.voice_id, ts: Date.now() };
+      _elevenVoiceCache = {
+        id: pick.voice_id,
+        name: pick.name || pick.voice_id,
+        category: pick.category || 'unknown',
+        ts: Date.now(),
+      };
       return pick.voice_id;
     }
   } catch {}
-  return ELEVEN_DEFAULT_VOICE;
+  return configuredId || ELEVEN_DEFAULT_VOICE;
+}
+
+/** Consulta quota/plano/vozes da conta ElevenLabs (cache 5 min, sem expor chave). */
+async function getElevenSubscription(options = {}) {
+  if (!config.ai.elevenlabsKey) return { configured: false };
+  if (!options.refresh && _elevenSubCache.data && (Date.now() - _elevenSubCache.ts) < 300e3) {
+    return _elevenSubCache.data;
+  }
+  const headers = { 'xi-api-key': config.ai.elevenlabsKey, Accept: 'application/json' };
+  const [subResp, voicesResp] = await Promise.all([
+    fetch('https://api.elevenlabs.io/v1/user/subscription', { headers, signal: AbortSignal.timeout(10000) }).then(r => r.ok ? r.json() : null).catch(() => null),
+    fetch('https://api.elevenlabs.io/v1/voices', { headers, signal: AbortSignal.timeout(10000) }).then(r => r.ok ? r.json() : null).catch(() => null),
+  ]);
+  const voices = Array.isArray(voicesResp?.voices) ? voicesResp.voices : [];
+  const configuredId = getConfiguredElevenVoiceId();
+  const active = selectBestElevenVoice(voices, configuredId);
+  const used = Number(subResp?.character_count || 0);
+  const limit = Number(subResp?.character_limit || 0);
+  const data = {
+    configured: true,
+    tier: subResp?.tier || 'unknown',
+    status: subResp?.status || 'unknown',
+    characterCount: used,
+    characterLimit: limit,
+    remaining: Math.max(0, limit - used),
+    percentUsed: limit > 0 ? Math.round((used / limit) * 1000) / 10 : 0,
+    voiceSlotsUsed: Number(subResp?.voice_slots_used || 0),
+    voiceLimit: Number(subResp?.voice_limit || 0),
+    canClone: Boolean(subResp?.can_use_instant_voice_cloning),
+    canProClone: Boolean(subResp?.can_use_professional_voice_cloning),
+    activeVoiceId: active?.voice_id || configuredId || ELEVEN_DEFAULT_VOICE,
+    activeVoiceName: active?.name || 'Aura',
+    activeVoiceCategory: active?.category || 'unknown',
+    voiceFromEnv: Boolean(configuredId),
+    model: config.ai.elevenlabsTtsModel || 'eleven_v4',
+    outputFormat: config.ai.elevenlabsOutputFormat || 'mp3_44100_128',
+    economyMode: Boolean(config.ai.elevenlabsEconomy),
+    customVoices: voices
+      .filter(v => ['cloned', 'generated', 'professional'].includes(String(v?.category || '').toLowerCase()))
+      .map(v => ({ id: v.voice_id, name: v.name, category: v.category })),
+  };
+  _elevenSubCache = { data, ts: Date.now() };
+  return data;
+}
+
+function _elevenVoiceSettings(text, override = null) {
+  if (override && typeof override === 'object') return override;
+  try {
+    const auraVoz = require('../aura/auraVoz');
+    if (typeof auraVoz.detectarEmocaoVoz === 'function') {
+      const e = auraVoz.detectarEmocaoVoz(text);
+      return {
+        stability: e.stability,
+        similarity_boost: e.similarity_boost,
+        style: e.style,
+        use_speaker_boost: e.use_speaker_boost,
+      };
+    }
+  } catch {}
+  return { stability: 0.42, similarity_boost: 0.85, style: 0.58, use_speaker_boost: true };
 }
 
 function _elevenTtsRequest(text, voiceId, modelId, options = {}) {
   const https = require('https');
-  const body = JSON.stringify({
+  const outputFormat = String(options.outputFormat || config.ai.elevenlabsOutputFormat || process.env.ELEVENLABS_OUTPUT_FORMAT || 'mp3_44100_128').trim();
+  const payload = {
     text: text.slice(0, 2500),
     model_id: modelId,
-    voice_settings: {
-      stability: 0.38,
-      similarity_boost: 0.85,
-      style: 0.65,
-      use_speaker_boost: true,
-    },
-  });
+    voice_settings: _elevenVoiceSettings(text, options.voiceSettings),
+  };
+  // Modelos flash/turbo v2.5 aceitam language_code='pt' explícito para sotaque natural.
+  if (/^eleven_(flash|turbo)_v2_5$/i.test(modelId) && options.languageCode !== false) {
+    payload.language_code = options.languageCode || 'pt';
+  }
+  const body = JSON.stringify(payload);
+  const qs = outputFormat ? `?output_format=${encodeURIComponent(outputFormat)}` : '';
   return new Promise((resolve, reject) => {
     const req = https.request({
-      hostname: 'api.elevenlabs.io', path: `/v1/text-to-speech/${encodeURIComponent(voiceId)}`, method: 'POST',
+      hostname: 'api.elevenlabs.io', path: `/v1/text-to-speech/${encodeURIComponent(voiceId)}${qs}`, method: 'POST',
       headers: { 'xi-api-key': config.ai.elevenlabsKey, 'Content-Type': 'application/json', 'Accept': 'audio/mpeg', 'Content-Length': Buffer.byteLength(body) },
       timeout: 15000, signal: options.signal,
     }, res => {
@@ -1033,23 +1129,66 @@ function _elevenTtsRequest(text, voiceId, modelId, options = {}) {
   });
 }
 
+function getElevenTtsModelChain(options = {}) {
+  const fast = Boolean(options.fast || options.economy || config.ai.elevenlabsEconomy);
+  const preferred = String(options.model || (fast ? 'eleven_v4_turbo' : (config.ai.elevenlabsTtsModel || process.env.ELEVENLABS_TTS_MODEL || 'eleven_v4'))).trim();
+  const chain = fast
+    ? [preferred, 'eleven_v4_turbo', 'eleven_flash_v2_5', 'eleven_v3_conversational', 'eleven_v4', 'eleven_multilingual_v2']
+    : [preferred, 'eleven_v4', 'eleven_v3', 'eleven_v3_conversational', 'eleven_flash_v2_5', 'eleven_multilingual_v2'];
+  return [...new Set(chain.filter(Boolean))];
+}
+
 async function speakElevenLabs(text, voiceId = null, options = {}) {
   if (options.signal?.aborted) throw new Error('aborted');
   if (!config.ai.elevenlabsKey) throw new Error('sem chave ElevenLabs');
   if (!text || text.length < 1) throw new Error('texto vazio');
   if (!voiceId) voiceId = await getElevenVoice(options);
-  // v9.21: fallback de modelo se eleven_v3 não estiver disponível/recusar texto.
-  const models = [process.env.ELEVENLABS_TTS_MODEL || 'eleven_v3', 'eleven_multilingual_v2'];
+  // v9.22: usa eleven_v4 (ou eleven_v4_turbo no modo econômico 0.5x créditos)
+  // com fallback progressivo até eleven_multilingual_v2.
+  const models = getElevenTtsModelChain(options);
   let lastErr;
-  for (const modelId of [...new Set(models)]) {
+  for (const modelId of models) {
     try {
-      return await _elevenTtsRequest(text, voiceId, modelId, options);
+      const buf = await _elevenTtsRequest(text, voiceId, modelId, options);
+      providerReset('elevenlabs');
+      return buf;
     } catch (e) {
       lastErr = e;
-      if (options.signal?.aborted || /HTTP (401|402|429)/i.test(String(e?.message || ''))) break;
+      if (options.signal?.aborted) break;
+      const msg = String(e?.message || '');
+      if (/HTTP (401|402|429)/i.test(msg)) {
+        providerFail('elevenlabs', e);
+        break;
+      }
     }
   }
+  if (lastErr) providerFail('elevenlabs', lastErr);
   throw lastErr || new Error('ElevenLabs falhou');
+}
+
+/** Efeitos sonoros com IA (incluído no plano ElevenLabs Starter+). */
+async function generateSoundEffect(prompt, durationSec = 4, options = {}) {
+  if (!config.ai.elevenlabsKey) throw new Error('sem chave ElevenLabs');
+  const clean = String(prompt || '').trim().slice(0, 400);
+  if (!clean) throw new Error('descrição vazia');
+  const dur = Math.max(0.5, Math.min(22, Number(durationSec) || 4));
+  const r = await fetch('https://api.elevenlabs.io/v1/sound-generation', {
+    method: 'POST',
+    headers: { 'xi-api-key': config.ai.elevenlabsKey, 'Content-Type': 'application/json', Accept: 'audio/mpeg' },
+    body: JSON.stringify({
+      text: clean,
+      duration_seconds: dur,
+      prompt_influence: 0.45,
+    }),
+    signal: options.signal || AbortSignal.timeout(25000),
+  });
+  if (!r.ok) {
+    const errTxt = await r.text().catch(() => '');
+    throw new Error(`ElevenLabs SFX HTTP ${r.status}: ${errTxt.slice(0, 120)}`);
+  }
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length < 500) throw new Error('SFX áudio vazio');
+  return buf;
 }
 
 // ─────────────────────────────────────────────
@@ -1293,12 +1432,12 @@ async function speakWithFallback(text, voiceId = null, options = {}) {
     if (remaining <= 0) throw new Error('timeout');
     return runAbortable(fn, { signal: options.signal, timeoutMs: remaining });
   }
-  if (config.ai.elevenlabsKey) {
+  if (config.ai.elevenlabsKey && providerUp('elevenlabs')) {
     try {
       return await stage(async signal => {
         const parts = splitForTts(full, 900);
         const voice = voiceId || await getElevenVoice({ signal });
-        const got = await mapCap(parts, 3, p => speakElevenLabs(p, voice, { signal }));
+        const got = await mapCap(parts, 3, p => speakElevenLabs(p, voice, { ...options, signal }));
         if (got.some(b => !b || b.length <= 500)) throw new Error('áudio vazio');
         return Buffer.concat(got);
       });
@@ -1327,6 +1466,10 @@ module.exports = {
   aiCacheSet,          // v9.20
   speakElevenLabs,
   getElevenVoice,
+  getElevenSubscription,
+  getElevenTtsModelChain,
+  selectBestElevenVoice,
+  generateSoundEffect,
   speakWithFallback,
   speakGoogleTts,
   splitForTts,
