@@ -469,7 +469,7 @@ async function runElevenLabsMusic(plan, opts) {
 async function runLyria3(plan) {
   const key = String(process.env.GEMINI_API_KEY || '').trim();
   if (!key) throw new Error('GEMINI_API_KEY não configurada');
-  const model = process.env.LYRIA_MODEL || 'lyria-3.5';
+  const model = process.env.LYRIA_MODEL || 'lyria-4';
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

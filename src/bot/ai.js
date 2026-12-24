@@ -17,25 +17,21 @@ const botConfigCache = require('./botConfigCache');
 //   llama-3.1-8b-instant    → openai/gpt-oss-20b
 // Catálogo vivo (console.groq.com/docs/deprecations, 09/2026).
 const GROQ_MODELS = [
-  'openai/gpt-oss-120b',       // ✅ principal (substitui o 70b)
-  'openai/gpt-oss-20b',        // ✅ mais rápido (substitui o 8b)
-  'qwen/qwen3.6-27b',          // ✅ alternativa Groq
-  'qwen/qwen3.8-27b',          // ✅ catálogo actual
-  'groq/compound-mini',        // ✅ catálogo actual
+  'openai/gpt-oss-120b',       // ✅ principal (314ms ao vivo, Dez 2026)
+  'openai/gpt-oss-20b',        // ✅ ultra-rápido (115ms ao vivo, Dez 2026)
+  'qwen/qwen3.8-27b',          // ✅ fallback sem reasoning overhead (564ms)
 ];
-// v6.41: modelos actualizados — os antigos deixaram de existir nesta chave.
-//   gemini-1.5-flash → 404 (removido da v1beta)
-//   gemini-2.5-flash → 404 ("no longer available to new users")
-//   gemini-2.0-flash → 429 (quota esgotada neste projecto)
-// Os aliases "-latest" apontam sempre para a versão estável actual e não
-// partem quando a Google reforma um modelo. Testados: HTTP 200.
+// v9.23: auditado ao vivo em Dez 2026 — gemini-3.7-flash/3.6-flash estavam a
+// devolver 503/timeout (>8s, estourando o budget de 5s do provider), enquanto
+// os modelos flash-lite responderam HTTP 200 em ~500-670ms.
 const GEMINI_MODELS = [
-  'gemini-3.7-flash',          // ✅ v7.63: GA 13/08/2026 (workhorse actual)
-  'gemini-3.6-flash',          // ✅ v7.63: GA 21/07/2026
-  'gemini-flash-latest',       // ✅ alias → 3.5 (05/2026)
-  'gemini-3.5-flash',          // ✅ GA 19/05/2026
-  'gemini-flash-lite-latest',  // ✅ mais leve/rápido
-  'gemini-3.5-flash-lite',     // ✅
+  'gemini-3.5-flash-lite',     // ✅ 508ms ao vivo (Dez 2026)
+  'gemini-3.1-flash-lite',     // ✅ 508ms ao vivo (Dez 2026)
+  'gemini-flash-lite-latest',  // ✅ 673ms ao vivo (Dez 2026)
+  'gemini-3.5-flash',          // ✅ fallback (pode oscilar em 503 sob carga)
+  'gemini-flash-latest',       // ✅ alias estável
+  'gemini-3.6-flash',          // ✅ fallback
+  'gemini-3.7-flash',          // ✅ fallback (alto consumo / picos de 503)
 ];
 // v7.63: gemini-2.0-flash removido (quota esgotada; o discovery volta
 // a pô-lo se reviver na API). Changelog: ai.google.dev/gemini-api/docs/changelog
@@ -381,7 +377,7 @@ function post(url, body, headers = {}, options = {}) {
       path:     u.pathname + u.search,
       port:     u.port || (url.startsWith('https') ? 443 : 80),
       method:   'POST',
-      headers:  { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data), ...headers },
+      headers:  { 'User-Agent': 'DarkBot/9.23', 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(data), ...headers },
       timeout:  22000,
       signal,
     }, res => {
