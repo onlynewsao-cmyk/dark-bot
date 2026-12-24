@@ -58,11 +58,11 @@ const RE_RELATO = /\b(foi|foram|era|eram|estava|estavam|esteve|estiveram|tinha|t
 // ── 4. SUJEITO NA 3ª PESSOA (é relato, não ordem) ────────────
 // "ELE marca golos", "NINGUÉM cala ele", "A LOJA fecha às 20h"
 // Nota: "eu"/"tu"/"você" NÃO estão aqui — "eu quero que banes" É ordem.
-const RE_SUJEITO_3P = /\b(ele|ela|eles|elas|ninguém|ninguem|todo o mundo|toda a gente|a pessoa|o rapaz|a rapariga|o gajo|a gaja|aquilo|isto|isso|esse|essa|esses|essas|este|esta|aquele|aquela|o bot|a aura|o sistema|o grupo|a loja|ele mesmo|ela mesma|o admin|o dono)\s*$/i;
+const RE_SUJEITO_3P = /(?:^|\s)(ele|ela|eles|elas|ninguém|ninguem|todo o mundo|toda a gente|a pessoa|o rapaz|a rapariga|o gajo|a gaja|aquilo|isto|isso|esse|essa|esses|essas|este|esta|aquele|aquela|o bot|a aura|o sistema|o grupo|a loja|ele mesmo|ela mesma|o admin|o dono)\s*$/i;
 
 // ── 5. DETERMINANTE → a palavra é SUBSTANTIVO, não verbo ─────
 // "O ban foi injusto", "ISSO remove a mancha", "UMA warning a mais"
-const RE_DETERMINANTE = /\b(o|a|os|as|um|uma|uns|umas|esse|essa|esses|essas|este|esta|isto|isso|aquele|aquela|do|da|dos|das|no|na|nos|nas|meu|minha|teu|tua|seu|sua|dele|dela|tal|outro|outra|cada|todo|toda|todos|todas|muito|muita|pouco|pouca|qualquer|mais|menos)\s*$/i;
+const RE_DETERMINANTE = /(?:^|\s)(o|a|os|as|um|uma|uns|umas|esse|essa|esses|essas|este|esta|isto|isso|aquele|aquela|do|da|dos|das|no|na|nos|nas|meu|minha|teu|tua|seu|sua|dele|dela|tal|outro|outra|cada|todo|toda|todos|todas|muito|muita|pouco|pouca|qualquer|mais|menos)\s*$/i;
 
 // ── 6. CONDICIONAL / HIPÓTESE ────────────────────────────────
 // "SE ele bane", "QUANDO ela apaga", "eu IA marcar"

@@ -14,17 +14,43 @@
 
 const axios = require('axios');
 
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
-const TIMEOUT = 12000;
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+// A Wikipedia/Wikimedia bloqueia UAs falsos de browser com HTTP 429.
+const BOT_UA = 'DarkBot/9.20 (https://github.com/onlynewsao-cmyk/dark-bot; contact: darkbot@onlynewsao-cmyk.github.io)';
+const TIMEOUT = 10000;
+
+function decodeEntities(s = '') {
+  return String(s || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ');
+}
+
+function unwrapDdgUrl(raw = '') {
+  const decoded = decodeEntities(raw).trim();
+  const full = decoded.startsWith('//') ? 'https:' + decoded : decoded;
+  try {
+    const u = new URL(full);
+    const uddg = u.searchParams.get('uddg');
+    if (uddg && /^https?:\/\//i.test(uddg)) return uddg;
+  } catch {}
+  return full;
+}
 
 // ═══════════════════════════════════════════════════════════════
 // WIKIPEDIA — factos fiáveis, em português
 // ═══════════════════════════════════════════════════════════════
 async function wikiSearch(query, lang = 'pt') {
   try {
-    // 1. Buscar artigo
-    const searchUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(query)}&srlimit=3&format=json&origin=*`;
-    const searchData = await axios.get(searchUrl, { timeout: TIMEOUT, headers: { 'User-Agent': UA } });
+    const q = String(query || '').trim();
+    if (!q) return null;
+    // 1. Buscar artigo (BOT_UA evita HTTP 429)
+    const searchUrl = `https://${lang}.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(q)}&srlimit=3&format=json&origin=*`;
+    const searchData = await axios.get(searchUrl, { timeout: TIMEOUT, headers: { 'User-Agent': BOT_UA } });
     const results = searchData.data?.query?.search || [];
     if (!results.length) return null;
 
@@ -32,7 +58,7 @@ async function wikiSearch(query, lang = 'pt') {
     
     // 2. Obter resumo do artigo
     const summaryUrl = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title)}`;
-    const summaryData = await axios.get(summaryUrl, { timeout: TIMEOUT, headers: { 'User-Agent': UA } });
+    const summaryData = await axios.get(summaryUrl, { timeout: TIMEOUT, headers: { 'User-Agent': BOT_UA } });
     const s = summaryData.data;
     
     if (!s || !s.extract) return null;
@@ -43,7 +69,7 @@ async function wikiSearch(query, lang = 'pt') {
       resumo: s.extract || '',
       url: s.content_urls?.desktop?.page || `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(title)}`,
       thumbnail: s.thumbnail?.source || null,
-      snippet: results[0].snippet?.replace(/<[^>]*>/g, '') || '',
+      snippet: decodeEntities(results[0].snippet?.replace(/<[^>]*>/g, '') || ''),
     };
   } catch (e) {
     console.log('[wikiSearch] erro:', e.message?.slice(0, 80));
@@ -56,24 +82,27 @@ async function wikiSearch(query, lang = 'pt') {
 // ═══════════════════════════════════════════════════════════════
 async function duckduckgoSearch(query, maxResults = 5) {
   try {
-    const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
+    const q = String(query || '').trim();
+    if (!q) return null;
+    const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(q)}`;
     const r = await axios.get(url, { 
       timeout: TIMEOUT, 
-      headers: { 'User-Agent': UA, 'Accept-Language': 'pt-PT,pt;q=0.9' }
+      headers: { 'User-Agent': UA, 'Accept-Language': 'pt-PT,pt;q=0.9,en;q=0.8' }
     });
     
     const html = String(r.data || '');
     const results = [];
     
-    // Extrair resultados do HTML do DuckDuckGo
-    const regex = /<a\s+class="result__a"\s+href="([^"]*)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a\s+class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
+    // Suporta atributos extras como rel="nofollow" antes de class="result__a"
+    // e descodifica redirecionamentos //duckduckgo.com/l/?uddg=...
+    const regex = /<a[^>]*class="result__a"[^>]*href="([^"]*)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
     let match;
     while ((match = regex.exec(html)) !== null && results.length < maxResults) {
-      const url = match[1].replace(/uddg=/, '').replace(/&amp;/g, '&');
-      const title = match[2].replace(/<[^>]*>/g, '').trim();
-      const snippet = match[3].replace(/<[^>]*>/g, '').trim();
-      if (title && snippet && url.startsWith('http')) {
-        results.push({ titulo: title, snippet, url });
+      const targetUrl = unwrapDdgUrl(match[1]);
+      const title = decodeEntities(match[2].replace(/<[^>]*>/g, '')).trim();
+      const snippet = decodeEntities(match[3].replace(/<[^>]*>/g, '')).trim();
+      if (title && snippet && /^https?:\/\//i.test(targetUrl)) {
+        results.push({ titulo: title, snippet, url: targetUrl });
       }
     }
     
@@ -147,8 +176,8 @@ async function youtubeSearch(query, maxResults = 3) {
 async function googleNewsSearch(query, lang = 'pt', maxResults = 5) {
   try {
     // Google News RSS — sem API key
-    const regionMap = { pt: 'PT', br: 'BR', ao: 'AO' };
-    const region = regionMap[lang] || 'PT';
+    const regionMap = { pt: 'PT', br: 'BR', ao: 'AO', en: 'US', es: 'ES' };
+    const region = regionMap[lang] || 'AO';
     const url = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=${lang}&gl=${region}&ceid=${region}:${lang}`;
     
     const r = await axios.get(url, {
@@ -172,10 +201,10 @@ async function googleNewsSearch(query, lang = 'pt', maxResults = 5) {
       
       if (titleMatch && linkMatch) {
         noticias.push({
-          titulo: titleMatch[1].replace(/&amp;/g, '&').replace(/&#39;/g, "'").trim(),
-          url: linkMatch[1].trim(),
-          data: pubDateMatch?.[1] || '',
-          fonte: sourceMatch?.[1] || '',
+          titulo: decodeEntities(titleMatch[1]).trim(),
+          url: decodeEntities(linkMatch[1]).trim(),
+          data: decodeEntities(pubDateMatch?.[1] || '').trim(),
+          fonte: decodeEntities(sourceMatch?.[1] || '').trim(),
         });
       }
     }
@@ -188,7 +217,7 @@ async function googleNewsSearch(query, lang = 'pt', maxResults = 5) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// SEARCH MASTER — decide qual usar baseado no tipo de query
+// SEARCH MASTER — executa em paralelo para latência mínima
 // ═══════════════════════════════════════════════════════════════
 async function searchMaster(query, opts = {}) {
   const {
@@ -198,31 +227,22 @@ async function searchMaster(query, opts = {}) {
   } = opts;
 
   const resultados = { query, timestamp: new Date().toISOString() };
+  const tasks = [];
 
-  // Wikipedia sempre — mais fiável para factos
   if (tipo === 'auto' || tipo === 'wiki' || tipo === 'tudo') {
-    const wiki = await wikiSearch(query, lang);
-    if (wiki) resultados.wikipedia = wiki;
+    tasks.push(wikiSearch(query, lang).then(v => { if (v) resultados.wikipedia = v; }));
   }
-
-  // Web geral
   if (tipo === 'auto' || tipo === 'web' || tipo === 'tudo') {
-    const web = await duckduckgoSearch(query, maxResults);
-    if (web) resultados.web = web;
+    tasks.push(duckduckgoSearch(query, maxResults).then(v => { if (v) resultados.web = v; }));
   }
-
-  // YouTube
   if (tipo === 'auto' || tipo === 'youtube' || tipo === 'tudo') {
-    const yt = await youtubeSearch(query, Math.min(3, maxResults));
-    if (yt) resultados.youtube = yt;
+    tasks.push(youtubeSearch(query, Math.min(3, maxResults)).then(v => { if (v) resultados.youtube = v; }));
   }
-
-  // Notícias
   if (tipo === 'auto' || tipo === 'news' || tipo === 'tudo') {
-    const news = await googleNewsSearch(query, lang, maxResults);
-    if (news) resultados.noticias = news;
+    tasks.push(googleNewsSearch(query, lang, maxResults).then(v => { if (v) resultados.noticias = v; }));
   }
 
+  await Promise.allSettled(tasks);
   return resultados;
 }
 

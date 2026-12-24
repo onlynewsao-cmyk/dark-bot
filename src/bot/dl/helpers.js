@@ -353,9 +353,12 @@ async function siputzxPinterest(url) {
   return null;
 }
 
+let _siputzxDownUntil = 0;
+
 async function siputzxPinterestSearch(query) {
+  if (Date.now() < _siputzxDownUntil) return null;
   try {
-    const r = await mediaHandler.fetchJson(SIPUTZX + '/s/pinterest?query=' + encodeURIComponent(query), 25000);
+    const r = await mediaHandler.fetchJson(SIPUTZX + '/s/pinterest?query=' + encodeURIComponent(query), 6000);
     const arr = r?.data || r?.result || r?.results;
     if (Array.isArray(arr) && arr.length) {
       return arr
@@ -368,7 +371,13 @@ async function siputzxPinterestSearch(query) {
         .filter((item, idx, a) => a.findIndex(x => x.url === item.url) === idx)
         .slice(0, 10);
     }
-  } catch (e) { console.log('[SIPUTZX-SEARCH] fallback:', e.message); }
+  } catch (e) {
+    const msg = String(e?.message || e);
+    if (/\b(429|502|503|504)\b/.test(msg)) {
+      _siputzxDownUntil = Date.now() + 60 * 1000;
+    }
+    console.log('[SIPUTZX-SEARCH] fallback:', msg.slice(0, 80));
+  }
   return null;
 }
 

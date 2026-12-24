@@ -20,47 +20,110 @@
 
 'use strict';
 
-const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+// A Wikimedia exige User-Agent identificativo de bot (UA de Chrome gera HTTP 429).
+const BOT_UA = 'DarkBot/9.20 (https://github.com/onlynewsao-cmyk/dark-bot; contact: darkbot@onlynewsao-cmyk.github.io)';
 
-async function getJson(url, ms = 12000) {
+const BAD_HOST_RE = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[?::1\]?|.*\.local)$/i;
+
+function isSafePublicImageUrl(raw = '') {
+  try {
+    const u = new URL(String(raw || '').trim());
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    const h = u.hostname.toLowerCase();
+    if (!h || BAD_HOST_RE.test(h)) return false;
+    if (/\/(?:75x75|30x30|avatars?|favicon|sprite)\b/i.test(u.pathname)) return false;
+    if (/\.(svg|css|js|html?|php|xml|json)(?:$|\?)/i.test(u.pathname)) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function decodeHtmlAttr(s = '') {
+  return String(s || '')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>');
+}
+
+async function getJson(url, ms = 10000, ua = UA) {
   const ctrl = new AbortController();
   const to = setTimeout(() => ctrl.abort(), ms);
   try {
-    const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': UA, Accept: 'application/json' } });
+    const r = await fetch(url, { signal: ctrl.signal, headers: { 'User-Agent': ua, Accept: 'application/json' } });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return await r.json();
   } finally { clearTimeout(to); }
 }
 
-// ── 1. Pinterest (via downloader que já existia) ────────────
-async function viaPinterest(q, n) {
-  const dl = require('./downloader');
-  const r = await dl.pinterestSearch(q);
-  return (r || []).slice(0, n).map(x => ({
-    url: typeof x === 'string' ? x : x.url,
-    fonte: 'Pinterest',
-  })).filter(x => x.url);
+async function getText(url, ms = 8000, ua = UA) {
+  const ctrl = new AbortController();
+  const to = setTimeout(() => ctrl.abort(), ms);
+  try {
+    const r = await fetch(url, {
+      signal: ctrl.signal,
+      headers: { 'User-Agent': ua, 'Accept-Language': 'pt-PT,pt;q=0.9,en;q=0.8' },
+    });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.text();
+  } finally { clearTimeout(to); }
 }
 
-// ── 2. Wikimedia Commons ────────────────────────────────────
+// ── 1. Bing Images Async (sem chave, fotos reais e actuais) ──
+async function viaBingImages(q, n) {
+  const url = `https://www.bing.com/images/async?q=${encodeURIComponent(q)}&first=1&count=${Math.min(20, n + 6)}&adlt=moderate`;
+  const html = await getText(url, 8000, UA);
+  const out = [];
+  const seen = new Set();
+  for (const m of html.matchAll(/murl&quot;:&quot;(https?:\/\/[^&]+)&quot;/gi)) {
+    const candidate = decodeHtmlAttr(m[1]).trim();
+    if (!isSafePublicImageUrl(candidate) || seen.has(candidate)) continue;
+    seen.add(candidate);
+    out.push({ url: candidate, fonte: 'Bing' });
+    if (out.length >= n) break;
+  }
+  return out;
+}
+
+// ── 2. Wikimedia Commons (com User-Agent identificativo) ─────
 async function viaWikimedia(q, n) {
   const url = 'https://commons.wikimedia.org/w/api.php?action=query&format=json' +
     `&generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(q)}` +
-    `&gsrlimit=${n + 2}&prop=imageinfo&iiprop=url`;
-  const d = await getJson(url);
+    `&gsrlimit=${Math.min(20, n + 4)}&prop=imageinfo&iiprop=url|mime`;
+  const d = await getJson(url, 9000, BOT_UA);
   const pages = d?.query?.pages ? Object.values(d.query.pages) : [];
   return pages
-    .map(p => ({ url: p?.imageinfo?.[0]?.url, titulo: p?.title, fonte: 'Wikimedia' }))
-    .filter(x => x.url && /\.(jpe?g|png|webp)$/i.test(x.url))
+    .map(p => {
+      const ii = p?.imageinfo?.[0] || {};
+      return { url: ii.url, mime: ii.mime || '', titulo: p?.title, fonte: 'Wikimedia' };
+    })
+    .filter(x => x.url && isSafePublicImageUrl(x.url) && (
+      /^image\/(jpeg|jpg|png|webp)$/i.test(x.mime) ||
+      /\.(jpe?g|png|webp)(?:[?#]|$)/i.test(x.url)
+    ))
+    .map(({ url: u, titulo, fonte }) => ({ url: u, titulo, fonte }))
     .slice(0, n);
 }
 
-// ── 3. Openverse ────────────────────────────────────────────
+// ── 3. Pinterest (fallback; APIs públicas instáveis) ─────────
+async function viaPinterest(q, n) {
+  const dl = require('./downloader');
+  const r = await dl.pinterestSearch(q);
+  return (r || []).slice(0, n * 2).map(x => ({
+    url: typeof x === 'string' ? x : x.url,
+    fonte: 'Pinterest',
+  })).filter(x => x.url && isSafePublicImageUrl(x.url)).slice(0, n);
+}
+
+// ── 4. Openverse ─────────────────────────────────────────────
 async function viaOpenverse(q, n) {
-  const d = await getJson(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${n + 2}`);
+  const d = await getJson(`https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&page_size=${n + 2}`, 6000, BOT_UA);
   return (d?.results || [])
     .map(x => ({ url: x.url, titulo: x.title, fonte: 'Openverse' }))
-    .filter(x => x.url)
+    .filter(x => x.url && isSafePublicImageUrl(x.url))
     .slice(0, n);
 }
 
@@ -73,7 +136,7 @@ async function buscarImagens(termo, quantidade = 1) {
   if (!q) throw new Error('Diz o que queres que eu procure');
   const n = Math.max(1, Math.min(10, quantidade));
 
-  const fontes = [viaPinterest, viaWikimedia, viaOpenverse];
+  const fontes = [viaBingImages, viaWikimedia, viaPinterest, viaOpenverse];
   let ultimoErro = null;
 
   for (const fn of fontes) {
@@ -82,7 +145,7 @@ async function buscarImagens(termo, quantidade = 1) {
       if (r?.length) return r;
     } catch (e) { ultimoErro = e; }
   }
-  throw new Error(`Não encontrei imagens de "${q}"` + (ultimoErro ? '' : ''));
+  throw new Error(`Não encontrei imagens de "${q}"` + (ultimoErro ? ` (${String(ultimoErro.message || '').slice(0, 40)})` : ''));
 }
 
 function semAura(texto) {
@@ -246,6 +309,8 @@ module.exports = {
   detectarPedidoImagem,
   extrairAcaoFalsa,
   semAura,
+  isSafePublicImageUrl,
+  viaBingImages,
   viaPinterest,
   viaWikimedia,
   viaOpenverse,

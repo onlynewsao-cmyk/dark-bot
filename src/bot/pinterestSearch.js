@@ -78,18 +78,23 @@ async function _firstPublicResult(sources) {
 
 async function fromPublicApis(query) {
   const q = encodeURIComponent(query);
-  // Três fontes em paralelo: a primeira resposta útil vence. Antes eram sete
-  // tentativas em série de 12 s, o que fazia o comando parecer bloqueado.
+  // Timeouts curtos (3s): APIs públicas de Pinterest oscilam com 429/404/401.
+  // Removida api.vreden.my.id (DNS inactivo em Dez 2026).
   const primary = [
     { url: `https://api.siputzx.my.id/api/s/pinterest?query=${q}`, ext: r => r?.data || r?.result },
     { url: `https://delirius-apiofc.vercel.app/search/pinterest?query=${q}`, ext: r => r?.data || r?.result || r?.results },
-  ];
-  const secondary = [
-    { url: `https://api.vreden.my.id/api/pinterest?query=${q}`, ext: r => r?.result || r?.data },
     { url: `https://api.agatz.xyz/api/pinterest?message=${q}`, ext: r => r?.data || r?.result },
   ];
-  const first = await _firstPublicResult(primary);
-  return first.length ? first : _firstPublicResult(secondary);
+  try {
+    return await Promise.any(primary.map(({ url, ext }) =>
+      tryJson(url, ext, 3000).then((items) => {
+        if (!items.length) throw new Error('sem resultados');
+        return items;
+      })
+    ));
+  } catch {
+    return [];
+  }
 }
 
 function unescapePin(s) {

@@ -458,8 +458,8 @@ async function getGeminiModels(parentSignal = null) {
     let data;
     try {
       const r = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${config.ai.geminiApiKey}&pageSize=200`,
-        { signal: ctrl.signal, headers: { 'User-Agent': 'DarkBot/6.4' } }
+        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(config.ai.geminiApiKey)}&pageSize=200`,
+        { signal: ctrl.signal, headers: { 'User-Agent': 'DarkBot/9.20' } }
       );
       if (!r.ok) throw new Error('HTTP ' + r.status);
       data = await r.json();
@@ -495,7 +495,8 @@ async function chatGemini(messages, system, options = {}) {
   if (!config.ai.geminiApiKey) throw new Error('sem chave');
   const contents = messages.map(m => ({
     role:  m.role === 'assistant' ? 'model' : 'user',
-    parts: [{ text: String(m.content || '').slice(0, 800) }],
+    // v9.21: 800 chars cortava documentos (3500c), links (1500c) e contexto web do Tavily.
+    parts: [{ text: String(m.content || '').slice(0, 12000) }],
   }));
   // System no primeiro user
   if (contents.length > 0 && contents[0].role === 'user') {
@@ -673,34 +674,92 @@ async function getPrettyNewsDigest(topic = '') {
   return `📰 *DARK NEWS*  🕒 ${now}\n\n${blocks.join('\n\n') || 'Sem notícias agora.'}\n\n_via Google News RSS_`;
 }
 
+const PRIVATE_URL_RE = /^(localhost|127\.\d+\.\d+\.\d+|0\.0\.0\.0|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[?::1\]?|.*\.local)$/i;
+
+function isSafePublicUrl(raw = '') {
+  try {
+    const u = new URL(String(raw || '').trim());
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return false;
+    return !PRIVATE_URL_RE.test(u.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function htmlToPlainDigest(html = '', url = '') {
+  const s = String(html || '');
+  const titleMatch = s.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  const descMatch = s.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i)
+    || s.match(/<meta[^>]+content=["']([^"']+)["'][^>]+name=["']description["']/i);
+  const clean = (x) => String(x || '')
+    .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  const body = clean(
+    s.replace(/<(script|style|noscript|svg|header|footer|nav)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+     .replace(/<[^>]+>/g, ' ')
+  ).slice(0, 1400);
+  const title = clean(titleMatch?.[1] || '');
+  const desc = clean(descMatch?.[1] || '');
+  const parts = [];
+  if (title) parts.push(`Título: ${title}`);
+  if (desc) parts.push(`Resumo: ${desc}`);
+  if (body) parts.push(body);
+  return parts.length ? `🔗 *Página lida* — ${url}\n${parts.join('\n')}` : '';
+}
+
 async function getWebDigest(query = '') {
+  const q = String(query || '').trim();
+  // v9.21: auraMedia.lerLink() chama getWebDigest(url). Antes, a URL era
+  // pesquisada no Google News RSS em vez de ser efectivamente lida!
+  if (/^https?:\/\//i.test(q)) {
+    if (!isSafePublicUrl(q)) return '';
+    try {
+      const html = await fastFetch(q, 6000);
+      const digest = htmlToPlainDigest(html, q);
+      if (digest) return digest;
+    } catch {}
+    return '';
+  }
+
   const parts = [];
   try {
-    const url   = `https://news.google.com/rss/search?q=${encodeURIComponent(query)}&hl=pt-PT&gl=AO`;
+    const url   = `https://news.google.com/rss/search?q=${encodeURIComponent(q)}&hl=pt-PT&gl=AO`;
     const xml   = await fastFetch(url, 4000);
     const items = parseNews(xml, 6);
-    if (items.length) parts.push(`Notícias sobre "${query}":\n${items.join('\n')}`);
+    if (items.length) parts.push(`Notícias sobre "${q}":\n${items.join('\n')}`);
   } catch {}
   try {
-    const r = await fastFetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1`, 5000);
+    const r = await fastFetch(`https://api.duckduckgo.com/?q=${encodeURIComponent(q)}&format=json&no_html=1`, 5000);
     const d = JSON.parse(r);
     if (d.AbstractText) parts.push(`Referência: ${d.AbstractText}`);
   } catch {}
-  return parts.length ? `🔎 *DARK SEARCH* — ${query}\n\n${parts.join('\n\n')}` : `❌ Sem resultados para: ${query}`;
+  return parts.length ? `🔎 *DARK SEARCH* — ${q}\n\n${parts.join('\n\n')}` : `❌ Sem resultados para: ${q}`;
+}
+
+function isValidImageBuffer(buf) {
+  if (!buf || !Buffer.isBuffer(buf) || buf.length < 1000) return false;
+  if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return true; // JPEG
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) return true; // PNG
+  if (buf[0] === 0x47 && buf[1] === 0x49 && buf[2] === 0x46) return true; // GIF
+  if (buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP') return true; // WEBP
+  return false;
 }
 
 // ─────────────────────────────────────────────
 // GERAÇÃO DE IMAGEM
 // ─────────────────────────────────────────────
 async function generateImage(prompt) {
+  const cleanPrompt = String(prompt || '').trim().slice(0, 400);
+  if (!cleanPrompt) throw new Error('Prompt de imagem vazio.');
   const urls = [
-    `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=768&height=768&nologo=true&enhance=true`,
-    `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=512&height=512&nologo=true`,
+    `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=768&height=768&nologo=true&enhance=true`,
+    `https://image.pollinations.ai/prompt/${encodeURIComponent(cleanPrompt)}?width=512&height=512&nologo=true`,
   ];
   for (const url of urls) {
     try {
       const buf = await mediaHandler.fetchBuffer(url);
-      if (buf && buf.length > 1000) return buf;
+      if (isValidImageBuffer(buf)) return buf;
     } catch {}
   }
   throw new Error('Geração de imagem falhou.');
@@ -724,7 +783,10 @@ async function transcribeAudio(audioBuffer, language = 'pt') {
   } catch (e) {
     if (config.ai.assemblyaiKey) {
       console.warn('[STT] Whisper falhou, AssemblyAI:', String(e?.message || '').slice(0, 60));
-      return transcribeAssemblyAI(audioBuffer, language);
+      const res = await transcribeAssemblyAI(audioBuffer, language);
+      // v9.21: transcribeAssemblyAI devolve { text, sentiment, confidence }.
+      // Normaliza para string para nunca produzir "[object Object]" no chat.
+      return typeof res === 'string' ? res.trim() : String(res?.text || '').trim();
     }
     throw e;
   }
@@ -934,31 +996,21 @@ async function getElevenVoice(options = {}) {
   return ELEVEN_DEFAULT_VOICE;
 }
 
-async function speakElevenLabs(text, voiceId = null, options = {}) {
-  if (options.signal?.aborted) throw new Error('aborted');
-  if (!config.ai.elevenlabsKey) throw new Error('sem chave ElevenLabs');
-  if (!text || text.length < 1) throw new Error('texto vazio');
-  if (!voiceId) voiceId = await getElevenVoice(options);
+function _elevenTtsRequest(text, voiceId, modelId, options = {}) {
   const https = require('https');
   const body = JSON.stringify({
     text: text.slice(0, 2500),
-    // v6.54: eleven_v3 é o modelo mais expressivo disponível na conta
-    // (testado: os 3 respondem; v3 dá entoação mais natural).
-    model_id: 'eleven_v3',
+    model_id: modelId,
     voice_settings: {
-      // stability baixa = mais variação na entoação, menos robótico.
-      // Acima de 0.6 fica monocórdico; abaixo de 0.3 fica instável.
       stability: 0.38,
       similarity_boost: 0.85,
-      // style alto = mais emoção. É o que faz soar a pessoa e não a
-      // leitor de notícias.
       style: 0.65,
       use_speaker_boost: true,
     },
   });
   return new Promise((resolve, reject) => {
     const req = https.request({
-      hostname: 'api.elevenlabs.io', path: `/v1/text-to-speech/${voiceId}`, method: 'POST',
+      hostname: 'api.elevenlabs.io', path: `/v1/text-to-speech/${encodeURIComponent(voiceId)}`, method: 'POST',
       headers: { 'xi-api-key': config.ai.elevenlabsKey, 'Content-Type': 'application/json', 'Accept': 'audio/mpeg', 'Content-Length': Buffer.byteLength(body) },
       timeout: 15000, signal: options.signal,
     }, res => {
@@ -967,8 +1019,6 @@ async function speakElevenLabs(text, voiceId = null, options = {}) {
       res.on('end', () => {
         const buf = Buffer.concat(chunks);
         if (res.statusCode >= 400) {
-          // v6.42: inclui o motivo real da API (ex: "paid_plan_required"),
-          // senão um 402 parece "sem créditos" quando é só a voz errada.
           let why = '';
           try { why = ': ' + (JSON.parse(buf.toString()).detail?.message || '').slice(0, 120); } catch {}
           return reject(new Error('ElevenLabs HTTP ' + res.statusCode + why));
@@ -981,6 +1031,25 @@ async function speakElevenLabs(text, voiceId = null, options = {}) {
     req.on('timeout', () => { req.destroy(); reject(new Error('ElevenLabs timeout')); });
     req.write(body); req.end();
   });
+}
+
+async function speakElevenLabs(text, voiceId = null, options = {}) {
+  if (options.signal?.aborted) throw new Error('aborted');
+  if (!config.ai.elevenlabsKey) throw new Error('sem chave ElevenLabs');
+  if (!text || text.length < 1) throw new Error('texto vazio');
+  if (!voiceId) voiceId = await getElevenVoice(options);
+  // v9.21: fallback de modelo se eleven_v3 não estiver disponível/recusar texto.
+  const models = [process.env.ELEVENLABS_TTS_MODEL || 'eleven_v3', 'eleven_multilingual_v2'];
+  let lastErr;
+  for (const modelId of [...new Set(models)]) {
+    try {
+      return await _elevenTtsRequest(text, voiceId, modelId, options);
+    } catch (e) {
+      lastErr = e;
+      if (options.signal?.aborted || /HTTP (401|402|429)/i.test(String(e?.message || ''))) break;
+    }
+  }
+  throw lastErr || new Error('ElevenLabs falhou');
 }
 
 // ─────────────────────────────────────────────
@@ -1062,6 +1131,37 @@ function imagePartsFromBuffers(buffers) {
   }));
 }
 
+async function _geminiMultimodalCall(body, timeoutMs = 15000, label = 'Gemini Vision') {
+  if (!config.ai.geminiApiKey) throw new Error('sem chave Gemini');
+  if (!providerUp('gemini')) throw new Error('Gemini temporariamente em cooldown');
+  const models = await getGeminiModels();
+  let lastErr;
+  for (const model of models) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const data = await post(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(config.ai.geminiApiKey)}`,
+        body,
+        {},
+        { signal: ctrl.signal }
+      );
+      const out = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
+      if (out) { providerReset('gemini'); return stripThinking(out); }
+    } catch (e) {
+      lastErr = e;
+      if (/401|invalid.*key/i.test(String(e?.message || ''))) {
+        providerFail('gemini', e);
+        break;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  if (lastErr) providerFail('gemini', lastErr);
+  throw new Error(`${label} falhou`);
+}
+
 async function describeImage(imageBuffer, question = 'Descreve esta imagem em detalhe. Se houver pessoas, identifica-as se possível.') {
   if (!config.ai.geminiApiKey) throw new Error('sem chave Gemini');
   const buffers = toImageBuffers(imageBuffer);
@@ -1077,25 +1177,7 @@ async function describeImage(imageBuffer, question = 'Descreve esta imagem em de
     generationConfig: { temperature: 0.4, maxOutputTokens: 500 },
     safetySettings: GEMINI_SAFETY,
   };
-  
-  // v6.41: usa a lista central de modelos (aliases -latest, sempre válidos)
-  const models = await getGeminiModels();  // v6.41: lista viva
-  for (const model of models) {
-    try {
-      const data = await withTimeout(
-        post(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`,
-          body
-        ),
-        15000
-      );
-      const out = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-      if (out) return stripThinking(out);
-    } catch (e) {
-      if (/401|invalid/i.test(e.message)) break;
-    }
-  }
-  throw new Error('Gemini Vision falhou');
+  return _geminiMultimodalCall(body, 15000, 'Gemini Vision');
 }
 
 /**
@@ -1118,24 +1200,7 @@ async function chatWithDocument(prompt, systemPrompt, buffer, mimeType = 'applic
     generationConfig: { temperature: 0.4, maxOutputTokens: 1200 },
     safetySettings: GEMINI_SAFETY,
   };
-
-  const models = await getGeminiModels();
-  for (const model of models) {
-    try {
-      const data = await withTimeout(
-        post(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`,
-          body
-        ),
-        20000
-      );
-      const out = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-      if (out) return stripThinking(out);
-    } catch (e) {
-      if (/401|invalid/i.test(e.message)) break;
-    }
-  }
-  throw new Error('Gemini Document falhou');
+  return _geminiMultimodalCall(body, 20000, 'Gemini Document');
 }
 
 /**
@@ -1158,24 +1223,7 @@ async function chatWithImage(prompt, systemPrompt, imageBuffer, memoryOpts = {})
     generationConfig: { temperature: 0.8, maxOutputTokens: 800 },
     safetySettings: GEMINI_SAFETY,
   };
-  
-  const models = await getGeminiModels();  // v6.41: lista viva
-  for (const model of models) {
-    try {
-      const data = await withTimeout(
-        post(
-          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${config.ai.geminiApiKey}`,
-          body
-        ),
-        15000
-      );
-      const out = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('').trim();
-      if (out) return stripThinking(out);
-    } catch (e) {
-      if (/401|invalid/i.test(e.message)) break;
-    }
-  }
-  throw new Error('Gemini Vision chat falhou');
+  return _geminiMultimodalCall(body, 15000, 'Gemini Vision chat');
 }
 
 // ─────────────────────────────────────────────
@@ -1300,6 +1348,9 @@ module.exports = {
   getWebContext,
   getPrettyNewsDigest,
   getWebDigest,
+  isValidImageBuffer,
+  isSafePublicUrl,
+  htmlToPlainDigest,
   buildSystemPrompt,
   GROQ_MODELS,
   GEMINI_MODELS,

@@ -4770,15 +4770,25 @@ async function _fotosPedidas(sock, msg, ctx, cleanText) {
           }, { quoted: msg });
           return 'falhou';
         }
-        const imgs = await imgSearch.buscarImagens(query, 1).catch(() => null);
-        if (imgs?.length && /^https?:/i.test(String(imgs[0].url || ''))) {
-          await sock.sendMessage(ctx.remoteJid, {
-            image: { url: imgs[0].url },
-            caption: imageIntent.caption || `Imagem de referência pesquisada sobre ${imageIntent.query || query}; não é uma captura verificada de uma live real.`,
-          }, { quoted: msg });
-          try { imgSearch.lembrarTermo(ctx.remoteJid, imageIntent.query || query); } catch {}
-          return 'enviadas';
+        const imgs = await imgSearch.buscarImagens(query, 4).catch(() => null);
+        const aiCheck = require('./ai');
+        let sent = false;
+        for (const item of (imgs || [])) {
+          const u = String(item?.url || '');
+          if (!/^https?:/i.test(u)) continue;
+          try {
+            const buf = await mediaHandler.fetchBuffer(u);
+            if (!aiCheck.isValidImageBuffer(buf)) continue;
+            await sock.sendMessage(ctx.remoteJid, {
+              image: buf,
+              caption: imageIntent.caption || `Imagem de referência pesquisada sobre ${imageIntent.query || query}; não é uma captura verificada de uma live real.`,
+            }, { quoted: msg });
+            try { imgSearch.lembrarTermo(ctx.remoteJid, imageIntent.query || query); } catch {}
+            sent = true;
+            break;
+          } catch {}
         }
+        if (sent) return 'enviadas';
         await sock.sendMessage(ctx.remoteJid, {
           text: `Não encontrei uma imagem de referência fiável sobre ${imageIntent.query || query} agora. Não vou substituir por uma selfie nem fingir que é uma captura real.`,
         }, { quoted: msg });
@@ -4795,13 +4805,21 @@ async function _fotosPedidas(sock, msg, ctx, cleanText) {
     const alvos = nomes.length ? nomes : [termo].filter(Boolean);
     if (!alvos.length) return null;
 
+    const aiCheck = require('./ai');
     const enviadas = [];
     for (const alvo of alvos) {
-      const imgs = await imgSearch.buscarImagens(alvo, 1).catch(() => null);
-      if (imgs?.length && /^https?:/i.test(String(imgs[0].url || ''))) {
-        await sock.sendMessage(ctx.remoteJid, { image: { url: imgs[0].url }, caption: `Imagem pesquisada sobre ${alvo}; resultado de referência, não uma captura verificada.` }, { quoted: msg });
-        enviadas.push(alvo);
-        try { imgSearch.lembrarTermo(ctx.remoteJid, alvo); } catch {}
+      const imgs = await imgSearch.buscarImagens(alvo, 4).catch(() => null);
+      for (const item of (imgs || [])) {
+        const u = String(item?.url || '');
+        if (!/^https?:/i.test(u)) continue;
+        try {
+          const buf = await mediaHandler.fetchBuffer(u);
+          if (!aiCheck.isValidImageBuffer(buf)) continue;
+          await sock.sendMessage(ctx.remoteJid, { image: buf, caption: `Imagem pesquisada sobre ${alvo}; resultado de referência, não uma captura verificada.` }, { quoted: msg });
+          enviadas.push(alvo);
+          try { imgSearch.lembrarTermo(ctx.remoteJid, alvo); } catch {}
+          break;
+        } catch {}
       }
     }
     if (enviadas.length) return 'enviadas';
