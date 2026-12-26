@@ -15,12 +15,13 @@ const ai           = require('../ai');
  * com gifPlayback) e GIF/imagem/vídeo encaminhados como documento. Não há um
  * caminho especial que corte ou mude a proporção para um dos comandos.
  */
-function mensagemParaSticker(m) {
+function mensagemParaSticker(m, { acceptSticker = false } = {}) {
   const raw = m?.msg?.message || {};
   const quoted = raw.extendedTextMessage?.contextInfo?.quotedMessage;
   const aceita = (message) => {
     if (!message || typeof message !== 'object') return false;
     if (message.imageMessage || message.videoMessage) return true;
+    if (acceptSticker && message.stickerMessage) return true;
     const mime = String(message.documentMessage?.mimetype || '').toLowerCase();
     return /^(image|video)\//.test(mime);
   };
@@ -32,11 +33,15 @@ function mensagemParaSticker(m) {
 module.exports = function registerStickerCases(registerCase) {
 
   // ── !sticker / !s / !fig / !f — Foto/Vídeo/GIF → Sticker ─────────
-  // A saída é sempre o motor create(): canvas único 512×512, contain e sem
-  // crop. Assim a imagem completa é preservada e reescalada de forma igual.
-  registerCase(['sticker', 's', 'fig', 'f', 'figurinha'], async ({ m, sock, ctx, isOwner, reply, react }) => {
-    const srcMsg = mensagemParaSticker(m);
-    if (!srcMsg) return reply('🎨 Envie ou responda uma foto, vídeo ou GIF com *!sticker*');
+  // Padrão: contain (preserva a mídia toda sem distorção).
+  // Argumento opcional: fill/esticar/quadrado (proporção do sticker 512×512)
+  // ou cover/crop/cortar (preenche cortando excesso).
+  registerCase(['sticker', 's', 'fig', 'f', 'figurinha'], async ({ m, sock, ctx, args, isOwner, reply, react }) => {
+    const modeArg = String((args && args[0]) || '').toLowerCase().trim();
+    const fitMode = stickerMaker.normalizeFit ? stickerMaker.normalizeFit(modeArg) : 'contain';
+    const explicitMode = ['fill', 'stretch', 'esticar', 'estica', 'quadrado', 'exact', 'square', 'sticker', 'cover', 'crop', 'cortar', 'preencher'].includes(modeArg);
+    const srcMsg = mensagemParaSticker(m, { acceptSticker: explicitMode });
+    if (!srcMsg) return reply('🎨 Envie ou responda uma foto, vídeo ou GIF com *!sticker*\n\n💡 Modos:\n• *!s* — proporção original (sem cortar)\n• *!sfill* ou *!s fill* — proporção exata do sticker (512×512)\n• *!s crop* — preenche cortando bordas');
     react('⏳');
     try {
       const buf = await mediaHandler.downloadFromMessage(srcMsg);
@@ -45,7 +50,9 @@ module.exports = function registerStickerCases(registerCase) {
         (mime === 'image/webp' && !!stickerMaker.isAnimatedWebp?.(buf));
       const stk = await stickerMaker.create(buf, {
         botName: config.bot.name, ownerName: config.owner.name,
-        userName: ctx.pushName, groupName: ctx.groupName || 'PV', isVideo: isAnimated,
+        userName: ctx.pushName, groupName: ctx.groupName || 'PV',
+        isVideo: isAnimated,
+        fit: explicitMode ? fitMode : 'contain',
       });
       if (!stk || stk.length < 50) throw new Error('Sticker inválido');
       await require('../stickerPack').sendStickerWithPackLink(sock, ctx.remoteJid, stk, { quoted: m.msg });
@@ -53,22 +60,42 @@ module.exports = function registerStickerCases(registerCase) {
     } catch (e) { react('❌'); reply('❌ ' + e.message); }
   });
 
-  // ── !sfull — Sticker sem cortar ───────────────────────────────────
-  registerCase(['sfull', 'stickerful', 'fullsticker'], async ({ m, sock, ctx, reply, react }) => {
-    const raw = m.msg?.message || {};
-    const quoted = raw.extendedTextMessage?.contextInfo?.quotedMessage;
-    const srcMsg = (raw.imageMessage || raw.stickerMessage)
-      ? m.msg
-      : (quoted?.imageMessage || quoted?.stickerMessage)
-        ? { message: quoted }
-        : null;
-    if (!srcMsg) return reply('🖼️ Responda uma imagem/sticker com *!sfull*');
+  // ── !sfill — Força proporção exata do sticker (512×512) ───────────
+  // Estica imagem/GIF/vídeo/sticker diretamente para 512×512 (sem barras
+  // transparentes e sem cortar nada).
+  registerCase(['sfill', 'stickerfill', 'sesticar', 'esticar', 'sfit', 'squadrado', 'figfill', 'sfullstretch'], async ({ m, sock, ctx, reply, react }) => {
+    const srcMsg = mensagemParaSticker(m, { acceptSticker: true });
+    if (!srcMsg) return reply('⬜ Envie ou responda uma foto, GIF, vídeo ou sticker com *!sfill*\n(Coloca a mídia na proporção exata 512×512 do sticker, sem barras e sem cortar.)');
     react('⏳');
     try {
       const buf = await mediaHandler.downloadFromMessage(srcMsg);
+      const mime = stickerMaker.detectMime ? stickerMaker.detectMime(buf) : 'image/jpeg';
+      const isAnimated = !!srcMsg.message?.videoMessage || mime === 'image/gif' ||
+        (mime === 'image/webp' && !!stickerMaker.isAnimatedWebp?.(buf));
+      const stk = await stickerMaker.createFill(buf, {
+        botName: config.bot.name, ownerName: config.owner.name,
+        userName: ctx.pushName, groupName: ctx.groupName || 'PV',
+        isVideo: isAnimated,
+      });
+      if (!stk || stk.length < 50) throw new Error('Sticker inválido');
+      await require('../stickerPack').sendStickerWithPackLink(sock, ctx.remoteJid, stk, { quoted: m.msg });
+      react('✅');
+    } catch (e) { react('❌'); reply('❌ ' + e.message); }
+  });
+
+  // ── !sfull — Sticker sem cortar (imagem, GIF, vídeo ou sticker) ──
+  registerCase(['sfull', 'stickerful', 'fullsticker'], async ({ m, sock, ctx, reply, react }) => {
+    const srcMsg = mensagemParaSticker(m, { acceptSticker: true });
+    if (!srcMsg) return reply('🖼️ Envie ou responda uma imagem, vídeo, GIF ou sticker com *!sfull*');
+    react('⏳');
+    try {
+      const buf = await mediaHandler.downloadFromMessage(srcMsg);
+      const mime = stickerMaker.detectMime ? stickerMaker.detectMime(buf) : 'image/jpeg';
+      const isAnimated = !!srcMsg.message?.videoMessage || mime === 'image/gif' ||
+        (mime === 'image/webp' && !!stickerMaker.isAnimatedWebp?.(buf));
       const stk = await stickerMaker.create(buf, {
         botName: config.bot.name, ownerName: config.owner.name,
-        userName: ctx.pushName, groupName: ctx.groupName || 'PV', isVideo: false, full: true,
+        userName: ctx.pushName, groupName: ctx.groupName || 'PV', isVideo: isAnimated, full: true,
       });
       await require('../stickerPack').sendStickerWithPackLink(sock, ctx.remoteJid, stk, { quoted: m.msg });
       react('✅');
@@ -86,7 +113,14 @@ module.exports = function registerStickerCases(registerCase) {
     react('⏳');
     try {
       const buf = await mediaHandler.downloadFromMessage(stkMsg);
-      await sock.sendMessage(ctx.remoteJid, { image: buf, caption: '🖼️ Sticker convertido!' }, { quoted: m.msg });
+      let outBuf = buf;
+      let mimetype = 'image/webp';
+      try {
+        const sharp = require('sharp');
+        outBuf = await sharp(buf, { animated: false }).png().toBuffer();
+        mimetype = 'image/png';
+      } catch {}
+      await sock.sendMessage(ctx.remoteJid, { image: outBuf, mimetype, caption: '🖼️ Sticker convertido!' }, { quoted: m.msg });
       react('✅');
     } catch (e) { react('❌'); reply('❌ ' + e.message); }
   });

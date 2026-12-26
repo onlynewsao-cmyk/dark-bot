@@ -55,6 +55,10 @@ async function makeThemedSticker(sock, msg, ctx, styleName, overlayText = '') {
   }
 }
 
+function escapeXml(s = '') {
+  return String(s).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch]));
+}
+
 module.exports = function registerStickers2(registerCase) {
 
   // ═══ FIG TEMÁTICAS (sticker com estilo) ═══
@@ -92,7 +96,7 @@ module.exports = function registerStickers2(registerCase) {
         'font-family="Arial Black, Arial" font-size="' + fontSize + '" ' +
         'font-weight="900" fill="black" opacity="0.85" filter="url(#blur)" ' +
         'textLength="' + Math.min(text.length * fontSize * 0.6, maxW) + '" lengthAdjust="spacingAndGlyphs">' +
-        text.slice(0, 25).toUpperCase() + '</text></svg>';
+        escapeXml(text.slice(0, 25).toUpperCase()) + '</text></svg>';
       const png = await sharp(Buffer.from(svgStr)).png().toBuffer();
       const stk = await stickerMaker.create(png, {
         botName: config.bot.name, ownerName: config.owner.name,
@@ -135,7 +139,7 @@ module.exports = function registerStickers2(registerCase) {
           'font-family="Arial Black, Arial" font-size="' + fontSize + '" ' +
           'font-weight="900" fill="black" opacity="0.85" ' +
           'textLength="' + Math.min(frameText.length * fontSize * 0.55, maxW) + '" lengthAdjust="spacingAndGlyphs">' +
-          frameText.slice(0, 25) + '</text></svg>';
+          escapeXml(frameText.slice(0, 25)) + '</text></svg>';
         return sharp(Buffer.from(svgStr)).png().toBuffer();
       };
 
@@ -143,22 +147,28 @@ module.exports = function registerStickers2(registerCase) {
       // (free(): invalid size) que matava o bot para TODOS. Agora monta um
       // webp ANIMADO real; sem ffmpeg cai para o frame final estático.
       let finalBuf = null;
+      let tmpDir = null;
       try {
         const fs = require('fs'); const os = require('os'); const path = require('path');
         const execFileAsync = require('util').promisify(require('child_process').execFile); // v7.52 async
-        const FF = (() => { try { return require('ffmpeg-static') || 'ffmpeg'; } catch { return 'ffmpeg'; } })();
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'brat2-'));
+        const FF = (() => {
+          if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) return process.env.FFMPEG_PATH;
+          try { return require('ffmpeg-static') || 'ffmpeg'; } catch { return 'ffmpeg'; }
+        })();
+        tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brat2-'));
         let fi = 0;
         for (const f of frames) {
           const png = await render(f.t);
-          for (let k = 0; k < f.n; k++) fs.writeFileSync(path.join(dir, 'f' + String(fi++).padStart(3, '0') + '.png'), png);
+          for (let k = 0; k < f.n; k++) fs.writeFileSync(path.join(tmpDir, 'f' + String(fi++).padStart(3, '0') + '.png'), png);
         }
-        const out = path.join(dir, 'out.webp');
-        await execFileAsync(FF, ['-y', '-framerate', '8', '-i', path.join(dir, 'f%03d.png'), '-vcodec', 'libwebp', '-q', '68', '-loop', '0', '-an', out], { stdio: 'ignore' });
+        const out = path.join(tmpDir, 'out.webp');
+        await execFileAsync(FF, ['-y', '-framerate', '8', '-i', path.join(tmpDir, 'f%03d.png'), '-vcodec', 'libwebp_anim', '-lossless', '0', '-quality', '68', '-loop', '0', '-fps_mode', 'vfr', '-an', out], { stdio: 'ignore' });
         finalBuf = fs.readFileSync(out);
-        fs.rmSync(dir, { recursive: true, force: true });
         if (!finalBuf || finalBuf.length < 200) finalBuf = null;
       } catch { finalBuf = null; }
+      finally {
+        if (tmpDir) { try { require('fs').rmSync(tmpDir, { recursive: true, force: true }); } catch {} }
+      }
 
       let stk;
       if (finalBuf) {
@@ -208,7 +218,7 @@ module.exports = function registerStickers2(registerCase) {
         <rect y="412" width="512" height="100" fill="rgba(0,0,0,0.6)"/>
         <text x="256" y="472" font-family="Arial" font-size="32" fill="white" text-anchor="middle">${safeText}</text>
       </svg>`);
-      const composited = await sharp(base).composite([{ input: svg, left: 0, top: 0 }]).webp({ quality: 90, effort: 4 }) // v13.21: qualidade melhorada.toBuffer();
+      const composited = await sharp(base).composite([{ input: svg, left: 0, top: 0 }]).webp({ quality: 90, effort: 4 }).toBuffer();
       const stk = await stickerMaker.create(composited, {
         botName: config.bot.name, ownerName: config.owner.name,
         userName: ctx.pushName, groupName: ctx.groupName || 'PV', isVideo: false,
@@ -260,12 +270,35 @@ module.exports = function registerStickers2(registerCase) {
     sock.sendMessage(ctx.remoteJid, { react: { text: '⏳', key: msg.key } });
     try {
       const sharp = require('sharp');
-      const webpBuf = await sharp(buf).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 90, effort: 4 }) // v13.21: qualidade melhorada.toBuffer();
-      // Enviar como PTV (video message com gifPlayback)
-      await sock.sendMessage(ctx.remoteJid, {
-        video: webpBuf, mimetype: 'video/mp4', gifPlayback: true,
-        caption: '🎬 PTV Message',
-      }, { quoted: msg });
+      const pngBuf = await sharp(buf).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 1 } }).png().toBuffer();
+      let sent = false;
+      try {
+        const fs = require('fs'); const os = require('os'); const path = require('path');
+        const execFileAsync = require('util').promisify(require('child_process').execFile);
+        const FF = (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH))
+          ? process.env.FFMPEG_PATH
+          : (() => { try { return require('ffmpeg-static') || 'ffmpeg'; } catch { return 'ffmpeg'; } })();
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ptv-'));
+        try {
+          const inP = path.join(dir, 'in.png');
+          const outP = path.join(dir, 'out.mp4');
+          fs.writeFileSync(inP, pngBuf);
+          await execFileAsync(FF, ['-y', '-loop', '1', '-t', '2', '-i', inP, '-vf', 'format=yuv420p', '-c:v', 'libx264', '-movflags', '+faststart', '-an', outP], { timeout: 20000, stdio: 'ignore' });
+          const mp4Buf = fs.readFileSync(outP);
+          if (mp4Buf.length > 500) {
+            await sock.sendMessage(ctx.remoteJid, {
+              video: mp4Buf, mimetype: 'video/mp4', gifPlayback: true,
+              caption: '🎬 PTV Message',
+            }, { quoted: msg });
+            sent = true;
+          }
+        } finally {
+          try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
+        }
+      } catch {}
+      if (!sent) {
+        await sock.sendMessage(ctx.remoteJid, { image: pngBuf, mimetype: 'image/png', caption: '🎬 PTV Message' }, { quoted: msg });
+      }
       sock.sendMessage(ctx.remoteJid, { react: { text: '✅', key: msg.key } });
     } catch (e) {
       sock.sendMessage(ctx.remoteJid, { react: { text: '❌', key: msg.key } });
@@ -284,7 +317,7 @@ module.exports = function registerStickers2(registerCase) {
         .resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } })
         .negate() // inverter cores
         .modulate({ brightness: 1.2, saturation: 1.5 })
-        .webp({ quality: 90, effort: 4 }) // v13.21: qualidade melhorada
+        .webp({ quality: 90, effort: 4 })
         .toBuffer();
       const stk = await stickerMaker.create(processed, {
         botName: config.bot.name, ownerName: config.owner.name,

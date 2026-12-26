@@ -40,8 +40,8 @@ module.exports = function registerSoundStickerCases(registerCase) {
         // Download do vídeo
         await reply('⏳ A converter vídeo para sound sticker...');
 
-        const videoMsg = msg.message?.videoMessage || quoted.videoMessage;
-        const videoBuffer = await mediaHandler.downloadFromMessage(msg);
+        const srcMsg = msg.message?.videoMessage ? msg : { message: quoted };
+        const videoBuffer = await mediaHandler.downloadFromMessage(srcMsg);
 
         if (!videoBuffer || videoBuffer.length < 1000) {
           throw new Error('Não consegui baixar o vídeo');
@@ -72,7 +72,8 @@ module.exports = function registerSoundStickerCases(registerCase) {
 
   // Info sobre sound stickers
   registerCase(['soundstickerinfo', 'sstickinfo'],
-    async ({ sock, msg, ctx, reply }) => {
+    async ({ sock, msg, ctx, prefix, reply }) => {
+      const p = prefix || '!';
       return reply(
         `🎵 *SOUND STICKERS - INFORMAÇÃO*\n\n` +
         `*O que são?*\n` +
@@ -86,8 +87,8 @@ module.exports = function registerSoundStickerCases(registerCase) {
         `• WhatsApp atualizado (beta 2.26.47+)\n` +
         `• Clientes antigos veem só o sticker (sem som)\n\n` +
         `*Comandos:*\n` +
-        `• \`${prefix}soundsticker\` - Responde a um vídeo\n` +
-        `• \`${prefix}stickercomsom\` - Alias\n\n` +
+        `• \`${p}soundsticker\` - Responde a um vídeo\n` +
+        `• \`${p}stickercomsom\` - Alias\n\n` +
         `*Como criar:*\n` +
         `1. Envia ou responde a um vídeo com som\n` +
         `2. Usa o comando\n` +

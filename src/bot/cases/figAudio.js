@@ -26,7 +26,10 @@ const PASTA = path.join(__dirname, '..', '..', '..', 'data');
 const BIN = path.join(PASTA, 'figaudio.ogg');
 const META = path.join(PASTA, 'figaudio.json');
 const B = () => require('@whiskeysockets/baileys');
-const FF = (() => { try { return require('ffmpeg-static') || 'ffmpeg'; } catch { return 'ffmpeg'; } })();
+const FF = (() => {
+  if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) return process.env.FFMPEG_PATH;
+  try { return require('ffmpeg-static') || 'ffmpeg'; } catch { return 'ffmpeg'; }
+})();
 
 // ── patch do encoder: acrescenta o AudioMessage (campo 26) à StickerMessage ──
 function aplicarPatch(proto) {

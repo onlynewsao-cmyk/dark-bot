@@ -471,7 +471,8 @@ module.exports = function registerTexto2(registerCase) {
     try {
       const stickerMaker = require('../stickerMaker');
       const sharp = require('sharp');
-      const svg = Buffer.from(`<svg width="512" height="512"><rect width="100%" height="100%" fill="white"/><text x="256" y="256" font-family="Arial" font-size="40" fill="black" text-anchor="middle" dominant-baseline="middle">${text.slice(0, 20)}</text></svg>`);
+      const safeText = text.slice(0, 20).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' }[ch]));
+      const svg = Buffer.from(`<svg width="512" height="512"><rect width="100%" height="100%" fill="white"/><text x="256" y="256" font-family="Arial" font-size="40" fill="black" text-anchor="middle" dominant-baseline="middle">${safeText}</text></svg>`);
       const png = await sharp(svg).png().toBuffer();
       const stk = await stickerMaker.create(png, {
         botName: config.bot.name, ownerName: config.owner.name,

@@ -25,8 +25,25 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { spawn } = require('child_process');
+const { spawn, spawnSync } = require('child_process');
 const execFileAsync = require('util').promisify(require('child_process').execFile);
+
+function resolveFfmpegBin() {
+  if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) {
+    return process.env.FFMPEG_PATH;
+  }
+  for (const bin of ['ffmpeg', '/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
+    try {
+      const r = spawnSync(bin, ['-version'], { timeout: 3000, stdio: 'pipe' });
+      if (r.status === 0) return bin;
+    } catch {}
+  }
+  try {
+    const st = require('ffmpeg-static');
+    if (st && fs.existsSync(st)) return st;
+  } catch {}
+  return null;
+}
 
 // Cache para mapear sticker SHA256 → AudioMessage
 const _stickerAudioMap = new Map();
@@ -53,19 +70,7 @@ async function videoToSoundSticker(video, options = {}) {
   const audioPath = path.join(tmp, 'audio.ogg');
   
   // Verificar ffmpeg disponível
-  let ffmpegBin = null;
-  try {
-    const { spawnSync } = require('child_process');
-    for (const bin of ['ffmpeg', '/usr/bin/ffmpeg', '/usr/local/bin/ffmpeg']) {
-      try {
-        const r = spawnSync(bin, ['-version'], { timeout: 3000, stdio: 'pipe' });
-        if (r.status === 0) { ffmpegBin = bin; break; }
-      } catch {}
-    }
-    if (!ffmpegBin) {
-      try { const st = require('ffmpeg-static'); if (st && fs.existsSync(st)) ffmpegBin = st; } catch {}
-    }
-  } catch {}
+  const ffmpegBin = resolveFfmpegBin();
   
   try {
     // Guardar vídeo em disco
@@ -77,10 +82,11 @@ async function videoToSoundSticker(video, options = {}) {
       throw new Error('Vídeo inválido');
     }
 
-    // 1. Criar sticker animado via stickerMaker (usa sharp ou ffmpeg interno)
+    // 1. Criar sticker animado via stickerMaker (com escada adaptativa <= 490KB)
     const stickerBuf = await stickerMaker.create(video, {
       isVideo: true,
-      fit: 'contain',
+      fit: options.fit || 'contain',
+      maxSec: maxDuration,
     });
     if (!stickerBuf || stickerBuf.length < 200) {
       throw new Error('StickerMaker não gerou sticker válido');
@@ -141,10 +147,20 @@ async function getAudioDuration(audioPath) {
       '-of', 'default=noprint_wrappers=1:nokey=1',
       audioPath
     ], { timeout: 5000 });
-    return parseFloat(stdout.trim()) || 0;
-  } catch {
-    return 0;
+    const d = parseFloat(stdout.trim());
+    if (d > 0) return d;
+  } catch {}
+  const ffmpegBin = resolveFfmpegBin();
+  if (ffmpegBin) {
+    try {
+      const r = spawnSync(ffmpegBin, ['-i', audioPath, '-f', 'null', '-'], {
+        timeout: 5000, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024,
+      });
+      const m = String(r.stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/);
+      if (m) return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
+    } catch {}
   }
+  return 0;
 }
 
 /**
@@ -153,6 +169,8 @@ async function getAudioDuration(audioPath) {
  * @returns {Buffer} Audio em Ogg/Opus
  */
 async function audioToOggOpus(audio) {
+  const ffmpegBin = resolveFfmpegBin();
+  if (!ffmpegBin) throw new Error('ffmpeg não disponível para converter áudio');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'audio-conv-'));
   const inputPath = path.join(tmp, 'input');
   const outputPath = path.join(tmp, 'output.ogg');
