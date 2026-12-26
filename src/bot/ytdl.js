@@ -497,6 +497,27 @@ async function searchVideo(query) {
   throw new Error('Nenhum resultado encontrado para: ' + query);
 }
 
+function isRealMediaBuffer(buf, kind = 'audio') {
+  if (!buf || !Buffer.isBuffer(buf) || buf.length < 1024) return false;
+  const h4 = buf.slice(0, 4).toString('hex');
+  const ascii4 = buf.slice(0, 4).toString('ascii');
+  const ftyp = buf.slice(4, 8).toString('ascii');
+  // Rejeita HTML/JSON de erro disfarçados de mídia
+  const headTxt = buf.slice(0, 64).toString('utf8').trimStart().toLowerCase();
+  if (headTxt.startsWith('<!doctype') || headTxt.startsWith('<html') || headTxt.startsWith('{"')) return false;
+  if (kind === 'video') {
+    return ftyp === 'ftyp' || h4 === '1a45dfa3';
+  }
+  return (
+    ascii4.startsWith('ID3') ||
+    (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0) ||
+    ftyp === 'ftyp' ||
+    ascii4 === 'OggS' ||
+    ascii4 === 'fLaC' ||
+    ascii4 === 'RIFF'
+  );
+}
+
 // ═══════════════════════════════════════════════════════════════
 // MÉTODO 1: yt-dlp local
 // ═══════════════════════════════════════════════════════════════
@@ -559,12 +580,13 @@ async function ytdlpDownload(videoUrl, audioOnly = true, quality = '128k', maxHe
       : `youtube:player_client=${client}`;
     const profiles = [
       { name: 'web', args },
+      { name: 'tv_embedded', args: [...args, '--extractor-args', withPo('tv_embedded')] },
       { name: 'android_vr', args: [...args, '--extractor-args', withPo('android_vr')] },
       { name: 'android', args: [...args, '--extractor-args', withPo('android')] },
       { name: 'ios', args: [...args, '--extractor-args', withPo('ios')] },
-      { name: 'tv_embedded', args: [...args, '--extractor-args', withPo('tv_embedded')] },
     ];
     let lastError;
+    let botChecks = 0;
     for (const profile of profiles) {
       try {
         await execFileAsync(bin, profile.args, { timeout: 120000, stdio: 'pipe', maxBuffer: 8 * 1024 * 1024 });
@@ -572,12 +594,20 @@ async function ytdlpDownload(videoUrl, audioOnly = true, quality = '128k', maxHe
         break;
       } catch (error) {
         lastError = error;
-        const shortErr = String(error.stderr || error.message || '')
+        const rawErr = String(error.stderr || error.message || '');
+        const shortErr = rawErr
           .split('\n')
           .map(l => l.trim())
           .filter(l => /ERROR|Sign in|bot|403|429|format|ffprobe|ffmpeg|unavailable|timeout/i.test(l))
           .pop() || String(error.message || '').slice(0, 120);
         console.warn(`[ytdl] yt-dlp (${profile.name}) falhou: ${shortErr.replace(/^ERROR:\s*/i, '').slice(0, 140)}`);
+        // Se web e tv_embedded já pediram "Sign in to confirm you're not a bot",
+        // outros clientes móveis sem cookies também falham neste IP — salta já
+        // para o próximo motor (ytdl-core / youtubei.js / fallback).
+        if (/sign in to confirm|not a bot/i.test(rawErr) && !cookies && !poToken) {
+          botChecks++;
+          if (botChecks >= 2) break;
+        }
       }
     }
     if (lastError) {
@@ -591,13 +621,15 @@ async function ytdlpDownload(videoUrl, audioOnly = true, quality = '128k', maxHe
     const buf = fs.readFileSync(outFile);
     if (!buf || buf.length < 1024) throw new Error('ficheiro vazio');
 
-    // v7.4: VERIFICA se o ficheiro é realmente MP3/MP4 (não WebM)
+    // v7.4: VERIFICA se o ficheiro é realmente MP3/MP4 (não WebM nem HTML/JSON)
     if (audioOnly) {
       const isWebM = buf.slice(0, 4).toString('hex') === '1a45dfa3';
       if (isWebM) throw new Error('yt-dlp gerou WebM em vez de MP3 — ffmpeg não converteu');
       const ext = path.extname(files[0]).toLowerCase();
       if (ext === '.webm' || ext === '.mka') throw new Error('yt-dlp gerou ' + ext + ' em vez de .mp3');
+      if (!isRealMediaBuffer(buf, 'audio')) throw new Error('yt-dlp devolveu ficheiro que não é áudio real');
     } else {
+      if (!isRealMediaBuffer(buf, 'video')) throw new Error('yt-dlp devolveu ficheiro que não é vídeo real');
       // v7.4: Se vídeo > 15MB, comprime para caber no WhatsApp
       if (buf.length > 15 * 1024 * 1024) {
         console.log('[ytdl] Video ' + (buf.length / 1048576).toFixed(0) + 'MB — comprimindo...');

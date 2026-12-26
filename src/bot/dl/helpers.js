@@ -322,13 +322,41 @@ async function pollLoaderProgress(taskId, maxWaitMs = 90000) {
 // ==================== TIKWM — TikTok ====================
 
 async function tikwmDownload(url) {
+  const ua = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+  // v9.24: POST form-urlencoded + Referer funciona de forma fiável no TikWM
+  // (testado ao vivo: MP4 H.264/AAC 2.95MB sem marca d'água).
   try {
-    const r = await mediaHandler.fetchJson(TIKWM + '/?url=' + encodeURIComponent(url), 25000);
+    const body = new URLSearchParams({ url: String(url || ''), hd: '1' }).toString();
+    const r = await fetch(TIKWM + '/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+        'User-Agent': ua,
+        'Accept': 'application/json',
+        'Referer': 'https://www.tikwm.com/',
+      },
+      body,
+      signal: AbortSignal.timeout(20000),
+    });
+    if (r.ok) {
+      const j = await r.json();
+      if (j?.data?.play) {
+        return {
+          title: j.data.title || 'TikTok',
+          url: j.data.play,
+          noWatermark: j.data.hdplay || j.data.no_watermark || j.data.play,
+        };
+      }
+    }
+  } catch (e) { console.log('[TIKWM] POST fallback:', String(e?.message || e).slice(0, 80)); }
+
+  try {
+    const r = await mediaHandler.fetchJson(TIKWM + '/?url=' + encodeURIComponent(url), 15000);
     if (r && r.data && r.data.play) {
       return {
         title: r.data.title || 'TikTok',
         url: r.data.play,
-        noWatermark: r.data.no_watermark || r.data.play,
+        noWatermark: r.data.hdplay || r.data.no_watermark || r.data.play,
       };
     }
   } catch (e) { console.log('[TIKWM] fallback:', e.message); }
