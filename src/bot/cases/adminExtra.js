@@ -121,8 +121,18 @@ module.exports = function registerAdminExtra(registerCase) {
   // SOLICITAÇÕES — aprovar / recusar / aceitar todos
   // ══════════════════════════════════════════════════════════
   registerCase(['aprovar', 'accept', 'aceitar'], async ({ sock, msg, ctx, args, reply }) => {
-    if (!await requirePower(sock, ctx, reply)) return;
     const targets = resolveTargets(msg, args, ctx);
+    // Se houver pedido de casamento/adoção pendente para quem enviou (e não marcou alguém),
+    // delega diretamente ao sistema de família (não exige admin!).
+    if (!targets.length) {
+      try {
+        const fam = require('../packages/family');
+        if (typeof fam.hasPending === 'function' && fam.hasPending(ctx.senderNumber)) {
+          return fam.aceitar({ sock, msg, ctx, args, reply });
+        }
+      } catch {}
+    }
+    if (!await requirePower(sock, ctx, reply)) return;
     if (!targets.length) return reply(`❌ Marca quem queres aprovar.\nEx: \`${ctx.prefix}aprovar @user\``);
     await tryAct(sock, ctx, reply, async () => {
       // Baileys: groupRequestParticipantsUpdate (approve)
@@ -136,8 +146,16 @@ module.exports = function registerAdminExtra(registerCase) {
   });
 
   registerCase(['recusarsolic', 'recusar', 'reject'], async ({ sock, msg, ctx, args, reply }) => {
-    if (!await requirePower(sock, ctx, reply)) return;
     const targets = resolveTargets(msg, args, ctx);
+    if (!targets.length) {
+      try {
+        const fam = require('../packages/family');
+        if (typeof fam.hasPending === 'function' && fam.hasPending(ctx.senderNumber)) {
+          return fam.recusar({ sock, msg, ctx, args, reply });
+        }
+      } catch {}
+    }
+    if (!await requirePower(sock, ctx, reply)) return;
     if (!targets.length) return reply(`❌ Marca quem queres recusar.\nEx: \`${ctx.prefix}recusarsolic @user\``);
     await tryAct(sock, ctx, reply, async () => {
       if (typeof sock.groupRequestParticipantsUpdate === 'function') {

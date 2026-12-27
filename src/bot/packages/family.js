@@ -210,4 +210,9 @@ module.exports = {
 
     return reply(sock, msg, ctx, `✅ Agora @${targetNum} será conhecido na família como: *${newName}*! 💕`, [targets[0]]);
   },
+
+  hasPending(number) {
+    const n = String(number || '');
+    return pendingProposals.has(n) || pendingAdoptions.has(n);
+  },
 };

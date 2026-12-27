@@ -43,6 +43,20 @@ const EconomySchema = new mongoose.Schema({
   marriedAt: { type: Date, default: null },
   children: [{ type: String }], // números dos "filhos"
   parents: [{ type: String }],  // números dos "pais"
+  betrayalCount: { type: Number, default: 0 },
+  betrayalHistory: [{
+    partner: String,
+    withTarget: String,
+    at: { type: Date, default: Date.now },
+  }],
+  pets: [{
+    name: String,
+    type: String,
+    level: { type: Number, default: 1 },
+    hunger: { type: Number, default: 100 },
+    happiness: { type: Number, default: 100 },
+    wins: { type: Number, default: 0 },
+  }],
 
   badges: [{ type: String }],
 }, { timestamps: true });

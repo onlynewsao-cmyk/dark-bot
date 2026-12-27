@@ -267,7 +267,6 @@ const R = {
   powerful: { r: ['cool', 'shout', 'punch', 'evillaugh', 'woah'], t: ['anime powerful aura', 'anime power unleashed'] , g: ["powerful","strong power"] },
   spending:   { r: ['yay', 'celebrate', 'drool', 'shopping', 'cry'], t: ['anime spending money', 'anime shopping spree'] },
   coder: { r: ['think', 'cool', 'stare', 'headbang', 'sweat'], t: ['anime coding hacker', 'anime programmer typing'] , g: ["coder","coding"] },
-  study: { r: ['think', 'sweat', 'tired', 'stare'], t: ['anime studying hard', 'anime study books'] , g: ["studying","books"] },
   rich:       { r: ['celebrate', 'smug', 'yay', 'cool', 'drool'], t: ['anime rich money', 'anime rich laugh'], g: ['rich', 'money', 'wealthy', 'balling', 'cash'] },
 };
 
@@ -366,7 +365,22 @@ function rememberRecent(key, url) {
 function isRecent(key, url) { return (recentByKey.get(key) || []).includes(url); }
 
 function getFfmpegBin() {
+  if (process.env.FFMPEG_PATH && fs.existsSync(process.env.FFMPEG_PATH)) {
+    return process.env.FFMPEG_PATH;
+  }
   try { return require('ffmpeg-static') || 'ffmpeg'; } catch { return 'ffmpeg'; }
+}
+
+// Circuit-breaker por fonte: evita desperdiçar tempo com APIs com DNS/403/400 mortos
+const _sourceCooldown = new Map(); // srcName -> timestamp em ms até quando ignorar
+const SOURCE_COOLDOWN_MS = 5 * 60 * 1000;
+function isSourceCooling(name) {
+  return (Date.now() < (_sourceCooldown.get(name) || 0));
+}
+function markSourceFailed(name, errMsg = '') {
+  if (/ENOTFOUND|EAI_AGAIN|403|401|400|Blocked|Forbidden/i.test(String(errMsg))) {
+    _sourceCooldown.set(name, Date.now() + SOURCE_COOLDOWN_MS);
+  }
 }
 
 function detectKind(buffer, url = '') {
@@ -505,13 +519,16 @@ async function srcPurr(reactions) {
 }
 
 async function srcWaifu(reactions) {
+  if (isSourceCooling('waifu.pics')) return [];
   const out = [];
   const cands = pickReaction(reactions, WAIFU, 2);
   await Promise.all(cands.map(async (r, i) => {
     try {
       const d = await withTimeout(mediaHandler.fetchJson(`https://api.waifu.pics/sfw/${encodeURIComponent(r)}`));
       if (d?.url) out.push({ url: d.url, exact: i === 0, src: 'waifu.pics' });
-    } catch {}
+    } catch (e) {
+      markSourceFailed('waifu.pics', e?.message);
+    }
   }));
   return out;
 }
@@ -549,38 +566,31 @@ const REDDIT_UA = 'DarkBot/9.21 (WhatsApp bot; +https://github.com/onlynewsao-cm
 const REDDIT_SUBS = ['reactiongifs', 'GIFs', 'PerfectlyCutScreens', 'educationalgifs', 'gif', 'HighQualityGifs'];
 
 async function srcReddit(queries) {
-  if (!queries || !queries.length) return [];
+  // Reddit bloqueia datacenter com HTTP 403; só tenta se activado explicitamente ou fora de cooldown
+  if (process.env.GIF_ENABLE_REDDIT !== 'true') return [];
+  if (!queries || !queries.length || isSourceCooling('reddit')) return [];
   const out = [];
   const subs = REDDIT_SUBS[Math.floor(Math.random() * REDDIT_SUBS.length)];
-  // v12.6: múltiplos User-Agents para evitar bloqueio
   const userAgents = [
     REDDIT_UA,
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15',
   ];
-  // Pega as 2 primeiras queries e faz busca
   await Promise.all(queries.slice(0, 2).map(async (q, i) => {
     const ua = userAgents[i % userAgents.length];
     try {
-      // Reddit search API pública (sem auth)
       const url = `https://www.reddit.com/r/${subs}/search.json?q=${encodeURIComponent(q)}&restrict_sr=on&sort=relevance&t=all&limit=15&raw_json=1`;
       const d = await withTimeout(mediaHandler.fetchJson(url, { headers: { 'User-Agent': ua } }));
       const posts = d?.data?.children || [];
       for (const post of posts) {
         const p = post?.data;
         if (!p) continue;
-        // Filtrar só posts com media (GIF/MP4)
         let mediaUrl = null;
-        // 1) URL directo do post (gifv → mp4)
         if (p.url && /\.(gif|mp4|gifv)(\?|$)/i.test(p.url)) {
           mediaUrl = p.url.replace(/\.gifv$/i, '.mp4');
-        }
-        // 2) Reddit video (com áudio às vezes, mas funciona)
-        else if (p.is_video && p.media?.reddit_video?.fallback_url) {
+        } else if (p.is_video && p.media?.reddit_video?.fallback_url) {
           mediaUrl = p.media.reddit_video.fallback_url;
-        }
-        // 3) Reddit gallery com GIF
-        else if (p.media_metadata) {
+        } else if (p.media_metadata) {
           for (const [, item] of Object.entries(p.media_metadata)) {
             if (item?.m === 'image/gif' && item?.s?.gif) {
               mediaUrl = item.s.gif;
@@ -593,61 +603,57 @@ async function srcReddit(queries) {
         }
       }
     } catch (e) {
-      console.log(`[gifHelper] Reddit falhou para "${q}": ${e.message?.slice(0, 50)}`);
+      markSourceFailed('reddit', e?.message);
     }
   }));
   return out;
 }
 
 // ───────────────────────────────────────────────────────────────
-// v9.21: GIPHY GENÉRICO — com beta/public key se disponível
-// GIPHY public beta key: funciona sem registo para testes
+// Giphy / Tenor — só chamam a API quando há chave REAL configurada
+// (as antigas keys públicas beta devolvem 403/400 em produção).
 // ───────────────────────────────────────────────────────────────
-const GIPHY_BETA_KEY = process.env.GIPHY_BETA_KEY || 'dc6zaTOxFJmzC'; // chave pública histórica
-const TENOR_PUBLIC_KEY = process.env.TENOR_PUBLIC_KEY || 'AIzaSyAyimkuYQYF_F-VALsupq6lKp795pB0XkE'; // key pública para testes
-
 async function srcGiphyGeneric(queries) {
-  const key = GIPHY_KEY || GIPHY_BETA_KEY;
-  if (!key) return [];
+  if (!GIPHY_KEY || isSourceCooling('giphy')) return [];
   const out = [];
-  // Queries genéricas (sem "anime")
   const genericQueries = queries.map(q => q.replace(/^anime\s+/i, '').trim()).filter(Boolean);
   await Promise.all(genericQueries.slice(0, 2).map(async (q, i) => {
     try {
-      const url = `https://api.giphy.com/v1/gifs/search?api_key=${key}&q=${encodeURIComponent(q)}&limit=10&rating=r&lang=pt`;
+      const url = `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY_KEY}&q=${encodeURIComponent(q)}&limit=10&rating=r&lang=pt`;
       const d = await withTimeout(mediaHandler.fetchJson(url));
       for (const x of (d?.data || [])) {
         const u = x.images?.fixed_height?.mp4 || x.images?.fixed_height?.url || x.images?.original?.mp4 || x.images?.original?.url;
         if (u) out.push({ url: u, exact: i === 0, src: 'giphy_generic' });
       }
-    } catch {}
+    } catch (e) {
+      markSourceFailed('giphy', e?.message);
+    }
   }));
   return out;
 }
 
 async function srcTenor(queries) {
-  // v12.6: tentar com TENOR_KEY ou TENOR_PUBLIC_KEY como fallback
-  const tenorKey = TENOR_KEY || TENOR_PUBLIC_KEY;
-  if (!tenorKey) return [];
+  if (!TENOR_KEY || isSourceCooling('tenor')) return [];
   const out = [];
-  // v9.21: queries genéricas (sem prefixo "anime") para conteúdo real
   const genericQueries = queries.map(q => q.replace(/^anime\s+/i, '').trim()).filter(Boolean);
-  const allQueries = [...new Set([...genericQueries, ...queries])]; // genéricas primeiro
+  const allQueries = [...new Set([...genericQueries, ...queries])];
   await Promise.all(allQueries.slice(0, 3).map(async (q, i) => {
     try {
-      const url = `https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(q)}&key=${tenorKey}&limit=15&media_filter=tinymp4,mp4,gif&contentfilter=off&random=true`;
+      const url = `https://tenor.googleapis.com/v2/search?q=${encodeURIComponent(q)}&key=${TENOR_KEY}&limit=15&media_filter=tinymp4,mp4,gif&contentfilter=off&random=true`;
       const d = await withTimeout(mediaHandler.fetchJson(url));
       for (const x of (d?.results || [])) {
         const u = x.media_formats?.tinymp4?.url || x.media_formats?.mp4?.url || x.media_formats?.gif?.url;
         if (u) out.push({ url: u, exact: i === 0, src: 'tenor' });
       }
-    } catch {}
+    } catch (e) {
+      markSourceFailed('tenor', e?.message);
+    }
   }));
   return out;
 }
 
 async function srcGiphy(queries) {
-  if (!GIPHY_KEY) return [];
+  if (!GIPHY_KEY || isSourceCooling('giphy')) return [];
   const out = [];
   await Promise.all(queries.slice(0, 2).map(async (q, i) => {
     try {
@@ -657,7 +663,9 @@ async function srcGiphy(queries) {
         const u = x.images?.fixed_height?.mp4 || x.images?.original?.mp4 || x.images?.original?.url;
         if (u) out.push({ url: u, exact: i === 0, src: 'giphy' });
       }
-    } catch {}
+    } catch (e) {
+      markSourceFailed('giphy', e?.message);
+    }
   }));
   return out;
 }
@@ -774,13 +782,16 @@ async function sendWithGif(sock, msg, ctx, text, mentions, query) {
       // v12.6: timeout aumentado para 10s, log de falha
       console.log(`[gifHelper] 🎬 A buscar GIF para: ${query}`);
       const startTime = Date.now();
-      
+      let timer;
       const buf = await Promise.race([
-        fetchGifBuffer(query),
-        new Promise(r => setTimeout(() => {
-          console.log(`[gifHelper] ⏱️ Timeout após ${Date.now() - startTime}ms para: ${query}`);
-          r(null);
-        }, Number(process.env.GIF_TIMEOUT_MS || 10000))),
+        fetchGifBuffer(query).finally(() => clearTimeout(timer)),
+        new Promise(r => {
+          timer = setTimeout(() => {
+            console.log(`[gifHelper] ⏱️ Timeout após ${Date.now() - startTime}ms para: ${query}`);
+            r(null);
+          }, Number(process.env.GIF_TIMEOUT_MS || 10000));
+          if (timer.unref) timer.unref();
+        }),
       ]);
       
       if (buf) {
